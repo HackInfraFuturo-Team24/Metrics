@@ -1,5 +1,5 @@
 // Encuesta ICSO-UDP «Clima Social» 2025-2026: 10 capítulos, online (no probabilística), todo Chile.
-// Tablas: sql/018_udp_clima_social.sql. Destino: PostgreSQL local (Supabase está lleno).
+// Tablas: sql/026_udp_clima_social.sql. Destino: PostgreSQL local (Supabase está lleno).
 // Uso: node scripts/cargar_udp_clima_social.mjs --local
 import { upsert, leerDeZip, revisarFuente, registrarCarga } from './lib/comun.mjs';
 import { leerSav } from './lib/spss.mjs';

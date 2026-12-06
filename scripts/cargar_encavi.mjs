@@ -1,5 +1,5 @@
 // ENCAVI 2023-2024 (MINSAL): calidad de vida y salud, personas 15+ de la RM.
-// Tablas: sql/017_encavi.sql. Destino: PostgreSQL local (Supabase está lleno).
+// Tablas: sql/025_encavi.sql. Destino: PostgreSQL local (Supabase está lleno).
 // Uso: node scripts/cargar_encavi.mjs --local
 import { upsert, revisarFuente, registrarCarga } from './lib/comun.mjs';
 import { leerSav } from './lib/spss.mjs';
