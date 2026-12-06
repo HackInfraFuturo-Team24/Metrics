@@ -418,7 +418,7 @@ export function stageArt(etapa: Etapa, { pisos = 10, suelo = true } = {}) {
     case 'en_verde':
       return (
         base +
-        (suelo ? moving([7.4, 0.2], [0.3, 0.2], at([7.4, 0.2], truck('tierra')), 8) : '') +
+        (suelo ? moving([6.2, 0.2], [0.7, 0.2], at([6.2, 0.2], truck('tierra')), 8) : '') +
         flat(B.x - 0.2, B.y - 0.2, B.w + 0.4, B.d + 0.4, '#b08968') +
         flat(B.x, B.y, B.w, B.d, '#8d6e52', -1) +
         box({ x: B.x + 2, y: B.y, w: 2, d: B.d, h: 2 }, CONCRETE) +
@@ -432,7 +432,7 @@ export function stageArt(etapa: Etapa, { pisos = 10, suelo = true } = {}) {
       const built = Math.max(2, Math.round(floors / 2))
       return (
         base +
-        (suelo ? moving([0.2, 7], [0.2, 4.4], at([0.2, 7], truck('mixer')), 9) : '') +
+        (suelo ? moving([0.2, 6.2], [0.2, 3.4], at([0.2, 6.2], truck('mixer')), 9) : '') +
         `<g class="rise">${box({ ...B, h: built * FLOOR }, CONCRETE)}${windows(built, false)}</g>` +
         skeleton(built, built + 3) +
         scaffold(built + 3) +
@@ -472,7 +472,7 @@ export function stageArt(etapa: Etapa, { pisos = 10, suelo = true } = {}) {
       return (
         base +
         (suelo
-          ? moving([0.25, 7.6], [0.25, 0.3], at([0.25, 7.6], car()), 6) +
+          ? moving([0.25, 6.8], [0.25, 0.1], at([0.25, 6.8], car()), 6) +
             tree(1.4, 2.2) +
             tree(7.2, 2.2)
           : '') +
