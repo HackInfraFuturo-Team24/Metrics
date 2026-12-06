@@ -1,6 +1,5 @@
 import {
   type SimpleIcon,
-  siClaude,
   siCloudflare,
   siOpenstreetmap,
   siPostgresql,
@@ -74,11 +73,11 @@ export const TOOL_GLYPHS: Record<string, Glyph> = {
   consultarTabla: 'table',
   mostrar: 'spark',
   ilustrarProyecto: 'layers',
+  mostrarEdificio: 'layers',
   fichaDireccion: 'pin',
 }
 
 export const STACK = [
-  { icon: siClaude, label: 'Claude Haiku' },
   { icon: siPostgresql, label: 'PostgreSQL + PostGIS' },
   { icon: siSupabase, label: 'Supabase' },
   { icon: siCloudflare, label: 'Cloudflare Workers' },

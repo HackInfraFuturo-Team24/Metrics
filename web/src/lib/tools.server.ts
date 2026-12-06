@@ -14,8 +14,9 @@ import {
   velumKey,
 } from './agents.server'
 import { backtest } from './backtest.server'
-import { bloque, evidenceOf, groundBlocks } from './blocks'
+import { bloque, evidenceOf, groundBlocks, proseOk } from './blocks'
 import { escena, GRID } from './scene'
+import { ETAPAS, hito } from './stages'
 import { fichaTools } from './ficha.server'
 import { placeTools } from './places.server'
 import { simulateProject, summarizeForModel } from './simulation.server'
@@ -586,6 +587,12 @@ export const tools = {
         .describe(
           'Rondas de conversación; la opinión inicial es la ronda 0 y es el resultado principal',
         ),
+      etapa: z
+        .enum(ETAPAS)
+        .optional()
+        .describe(
+          'Solo para un proyecto inmobiliario: la misma etapa que pasaste a mostrarEdificio. Permite ver el edificio sobre el mapa.',
+        ),
       semilla: z
         .number()
         .int()
@@ -616,6 +623,7 @@ export const tools = {
         rondas,
         semilla,
         modelo,
+        etapa,
       },
       { abortSignal },
     ) {
@@ -642,6 +650,7 @@ export const tools = {
           pregunta,
           opciones,
           semilla,
+          etapa,
           signal: abortSignal,
           modelo,
         })
@@ -792,6 +801,37 @@ export const tools = {
       value: output.descartadas.length
         ? `Mostrado. Se descartaron porque no salen de ninguna herramienta: ${output.descartadas.join('; ')}. No las uses en el texto.`
         : 'Mostrado.',
+    }),
+  }),
+
+  mostrarEdificio: tool({
+    description:
+      'Dibuja en isométrico, animado, en qué etapa está un proyecto inmobiliario y, si hay fechas, su historia hito por hito. La etapa sale de datos, nunca la supongas: recepción final → habitado; permiso de edificación sin recepción → en_construccion (o en_blanco / en_verde si una fuente dice que no han empezado o que van en excavación); edificio terminado sin recepción → terminado_sin_recepcion; obras detenidas, RCA anulada, causa o sanción que paraliza → paralizado; solo anteproyecto o venta en blanco → en_blanco. La etapa de hoy es la del hito más reciente: si después de una paralización hay una nueva aprobación o un fallo que la levanta, ya no está paralizado. Cada hito con la fecha tal como sale en fichaDireccion o en la web: los hitos cuyas fechas no salen de una herramienta se descartan.',
+    inputSchema: z.object({
+      nombre: z.string().describe('Nombre del proyecto o del edificio'),
+      direccion: z.string().optional(),
+      etapa: z.enum(ETAPAS).describe('Etapa de hoy'),
+      por_que: z.string().describe('El dato que decide la etapa, con su fuente, en una línea'),
+      pisos: z.number().int().min(1).max(60).optional().describe('Solo si una fuente lo dice'),
+      hitos: z.array(hito).max(8).describe('En orden cronológico; vacío si no hay fechas'),
+    }),
+    execute: async ({ nombre, direccion, etapa, por_que, pisos, hitos }, { messages }) => {
+      const evidence = evidenceOf(messages)
+      const kept = hitos.filter((h) => proseOk(`${h.fecha} ${h.texto}`, evidence))
+      return {
+        nombre,
+        direccion: direccion ?? null,
+        etapa,
+        por_que,
+        respaldada: proseOk(por_que, evidence),
+        pisos: pisos ?? null,
+        hitos: kept,
+        descartados: hitos.filter((h) => !kept.includes(h)).map((h) => `${h.fecha}: ${h.texto}`),
+      }
+    },
+    toModelOutput: ({ output }) => ({
+      type: 'text',
+      value: `Dibujado en etapa ${output.etapa}${output.hitos.length ? ` con ${output.hitos.length} hitos` : ''}.${output.descartados.length ? ` Se descartaron porque sus fechas no salen de ninguna herramienta: ${output.descartados.join('; ')}. No las uses en el texto.` : ''}`,
     }),
   }),
 }

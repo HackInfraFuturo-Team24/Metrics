@@ -21,6 +21,7 @@ import {
   type Valor,
 } from './crossing.server'
 import { readOnly } from './db.server'
+import type { Etapa } from './stages'
 import { webConcerns } from './web.server'
 import { consistent, side } from './grounding'
 import { explain, type Fact, type Reasoning } from './reasons.server'
@@ -651,6 +652,7 @@ export async function* simulateProject(input: {
   valores?: Valor[]
   calibrar?: boolean
   buscarWeb?: boolean
+  etapa?: Etapa
   semilla?: number
   signal?: AbortSignal
   modelo?: AgentModel
@@ -912,6 +914,7 @@ export async function* simulateProject(input: {
       comuna,
       contraste: input.contraste ?? null,
       espacial: spatial,
+      etapa: input.etapa ?? null,
       contexto: input.contexto,
       agentes: agents.length,
       rondas: roundsOf(agents, done),

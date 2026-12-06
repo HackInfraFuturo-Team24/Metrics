@@ -156,7 +156,7 @@ const seen = (n: number, evidence: Evidence) =>
   )
 
 // Prose like «los 3 anillos» carries small counts that no tool states; a figure the reader is meant to trust does not get that pass.
-const proseOk = (text: string, evidence: Evidence) =>
+export const proseOk = (text: string, evidence: Evidence) =>
   numbersIn(text).every((n) => (Number.isInteger(n) && n <= 10) || seen(n, evidence))
 
 const figureOk = (value: string | number, evidence: Evidence) => {

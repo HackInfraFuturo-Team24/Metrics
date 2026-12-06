@@ -1,12 +1,11 @@
 import { Suspense, use, useId, useState } from 'react'
 import { getMapShapes } from '#/lib/map'
+import { ETAPA_LABEL, STAGE_ANCHOR, stageArt } from '#/lib/stages'
 import { TEMA_LABEL, temasOf } from '#/lib/themes'
 import { colorFor, type Simulation } from '../tools/views'
 
 type Explained = Simulation['explicados'][number]
-type Scale = 'cerca' | 'todo'
 
-const NEAR_PX = 0.132
 const HALF_W = 300
 const HALF_H = 196
 const EDGE_X = 312
@@ -39,22 +38,10 @@ function Blocks({ load }: { load: Promise<string[]> }) {
   return use(load).map((d, i) => <path key={i} d={d} />)
 }
 
-// Near view keeps the first kilometer to scale and folds the rest into a thin border; the whole view is linear,
-// so every agent sits where its block is.
-const projector = (scale: Scale, reach: { x: number; y: number }) => {
-  if (scale === 'todo') {
-    const k = Math.min(HALF_W / reach.x, HALF_H / reach.y)
-    return { k, at: (x: number, y: number) => [x * k, -y * k] as const }
-  }
-  return {
-    k: NEAR_PX,
-    at: (x: number, y: number) => {
-      const d = Math.hypot(x, y)
-      const r = d <= 1000 ? d * NEAR_PX : 132 + Math.min(Math.log(d / 1000) / Math.log(6), 1) * 30
-      const f = d ? r / d : 0
-      return [x * f, -y * f] as const
-    },
-  }
+// Linear and fitted to the agents, so every agent sits where its block is.
+const projector = (reach: { x: number; y: number }) => {
+  const k = Math.min(HALF_W / reach.x, HALF_H / reach.y)
+  return { k, at: (x: number, y: number) => [x * k, -y * k] as const }
 }
 
 const circle = (r: number) => `M${r},0a${r},${r} 0 1,0 ${-2 * r},0a${r},${r} 0 1,0 ${2 * r},0z`
@@ -129,9 +116,10 @@ export function SimMap({
 }) {
   const uid = useId().replace(/[^a-zA-Z0-9]/g, '')
   const { puntos, explicados, opciones, mapa } = output
-  const [scale, setScale] = useState<Scale>('todo')
   const [round, setRound] = useState<number | null>(null)
   const [playing, setPlaying] = useState(false)
+  const [tilted, setTilted] = useState(false)
+  const etapa = 'etapa' in output ? output.etapa : null
   const [note, setNote] = useState<{ n: number; id: number | null }>({ n: 0, id: null })
 
   // Most agents fill the frame; the few far ones sit on its edge instead of shrinking the whole sector.
@@ -144,7 +132,7 @@ export function SimMap({
       ) * 1.15,
     )
   const reach = { x: far('x'), y: far('y') }
-  const { k, at: project } = projector(scale, reach)
+  const { k, at: project } = projector(reach)
   const at = (x: number, y: number) => {
     const [px, py] = project(x, y)
     return [clamp(px, EDGE_X), clamp(py, EDGE_Y)] as const
@@ -173,14 +161,12 @@ export function SimMap({
     setNote((s) => ({ n: s.n + 1, id: next.id }))
   }
 
-  const nearR = scale === 'todo' ? 300 * k : 300 * NEAR_PX
-  const farR = scale === 'todo' ? 1000 * k : 132
+  const nearR = 300 * k
+  const farR = 1000 * k
   const centro = mapa && 'centro' in mapa ? mapa.centro : null
   const legacy = mapa && 'manzanas' in mapa ? (mapa as { manzanas: string[] }).manzanas : null
-  const labels =
-    (scale === 'todo' && mapa && 'etiquetas_todo' in mapa
-      ? mapa.etiquetas_todo
-      : mapa?.etiquetas) ?? []
+  // Older saved runs only carry labels for the first kilometer.
+  const labels = mapa?.etiquetas_todo ?? mapa?.etiquetas ?? []
   const advance = () => {
     const next = (round ?? 0) + 1
     if (next > output.ronda) {
@@ -193,15 +179,16 @@ export function SimMap({
   return (
     <figure className="sim-map">
       <div className="map-tools">
-        <fieldset className="seg">
-          <legend className="sr-only">Escala del mapa</legend>
-          <button type="button" aria-pressed={scale === 'todo'} onClick={() => setScale('todo')}>
-            Toda la zona
+        {etapa && (
+          <button
+            type="button"
+            className="map-tilt"
+            aria-pressed={tilted}
+            onClick={() => setTilted((t) => !t)}
+          >
+            {tilted ? 'Volver al plano' : `Ver edificio · ${ETAPA_LABEL[etapa]}`}
           </button>
-          <button type="button" aria-pressed={scale === 'cerca'} onClick={() => setScale('cerca')}>
-            Primer kilómetro
-          </button>
-        </fieldset>
+        )}
         {talked && (
           <fieldset className="seg rounds">
             <legend className="sr-only">Ronda de conversación</legend>
@@ -245,100 +232,104 @@ export function SimMap({
           </defs>
           <g clipPath={`url(#${uid}clip)`}>
             <rect x="-320" y="-210" width="640" height="420" className="map-ground" />
-            <g className="map-blocks" transform={`scale(${k})`}>
-              {centro ? (
-                <Suspense fallback={null}>
-                  <Blocks
-                    load={
-                      scale === 'todo'
-                        ? shapesFor(centro.lat, centro.lon, 320 / k, 210 / k)
-                        : shapesFor(centro.lat, centro.lon, 1150, 1150)
-                    }
-                  />
-                </Suspense>
-              ) : (
-                legacy?.map((d, i) => <path key={i} d={d} />)
+            <g className="map-world" data-tilted={tilted || undefined}>
+              <g className="map-blocks" transform={`scale(${k})`}>
+                {centro ? (
+                  <Suspense fallback={null}>
+                    <Blocks load={shapesFor(centro.lat, centro.lon, 320 / k, 210 / k)} />
+                  </Suspense>
+                ) : (
+                  legacy?.map((d, i) => <path key={i} d={d} />)
+                )}
+              </g>
+              {tints.far && (
+                <RingTint id={`${uid}far`} color={tints.far} inner={nearR} outer={farR} />
               )}
-            </g>
-            {tints.far && (
-              <RingTint id={`${uid}far`} color={tints.far} inner={nearR} outer={farR} />
-            )}
-            {tints.near && (
-              <RingTint id={`${uid}near`} color={tints.near} inner={0} outer={nearR} />
-            )}
-            <circle className="map-ring far" r={farR} />
-            <circle className="map-ring" r={nearR} />
-            <text className="map-label" x="4" y={-nearR - 3}>
-              300 m
-            </text>
-            <text className="map-label" x="4" y={-farR - 3}>
-              1 km
-            </text>
-            {labels.map((e) => {
-              const [x, y] = at(e.x, e.y)
-              return (
-                <text key={e.texto} className="map-place" x={x} y={y} textAnchor="middle">
-                  {e.texto}
-                </text>
-              )
-            })}
-            <g className="map-arcs" key={`arcs-${shown}`}>
-              {arcs.map((a, i) => {
-                const from = puntos.find((p) => p.id === a.from.id)
-                const to = puntos.find((p) => p.id === a.to.id)
-                if (!from || !to) return null
-                const [x1, y1] = at(from.x, from.y)
-                const [x2, y2] = at(to.x, to.y)
-                const mx = (x1 + x2) / 2 - (y2 - y1) * 0.25
-                const my = (y1 + y2) / 2 + (x2 - x1) * 0.25
+              {tints.near && (
+                <RingTint id={`${uid}near`} color={tints.near} inner={0} outer={nearR} />
+              )}
+              <circle className="map-ring far" r={farR} />
+              <circle className="map-ring" r={nearR} />
+              <text className="map-label" x="4" y={-nearR - 3}>
+                300 m
+              </text>
+              <text className="map-label" x="4" y={-farR - 3}>
+                1 km
+              </text>
+              {labels.map((e) => {
+                const [x, y] = at(e.x, e.y)
                 return (
-                  <path
-                    key={`${a.from.id}-${a.to.id}`}
-                    className={`map-arc${a.convinced ? ' convinced' : ''}`}
-                    d={`M${x1},${y1}Q${mx},${my} ${x2},${y2}`}
-                    pathLength={1}
-                    style={
-                      {
-                        stroke: colorFor(a.said, opciones),
-                        '--d': `${(i % 40) * 30}ms`,
-                      } as React.CSSProperties
-                    }
-                  >
-                    <title>
-                      {`${a.from.perfil} → ${a.to.perfil}: «${a.said}»${a.from.razonamiento.razones[0] ? `, porque ${a.from.razonamiento.razones[0]}` : ''}`}
-                    </title>
-                  </path>
+                  <text key={e.texto} className="map-place" x={x} y={y} textAnchor="middle">
+                    {e.texto}
+                  </text>
                 )
               })}
+              <g className="map-arcs" key={`arcs-${shown}`}>
+                {arcs.map((a, i) => {
+                  const from = puntos.find((p) => p.id === a.from.id)
+                  const to = puntos.find((p) => p.id === a.to.id)
+                  if (!from || !to) return null
+                  const [x1, y1] = at(from.x, from.y)
+                  const [x2, y2] = at(to.x, to.y)
+                  const mx = (x1 + x2) / 2 - (y2 - y1) * 0.25
+                  const my = (y1 + y2) / 2 + (x2 - x1) * 0.25
+                  return (
+                    <path
+                      key={`${a.from.id}-${a.to.id}`}
+                      className={`map-arc${a.convinced ? ' convinced' : ''}`}
+                      d={`M${x1},${y1}Q${mx},${my} ${x2},${y2}`}
+                      pathLength={1}
+                      style={
+                        {
+                          stroke: colorFor(a.said, opciones),
+                          '--d': `${(i % 40) * 30}ms`,
+                        } as React.CSSProperties
+                      }
+                    >
+                      <title>
+                        {`${a.from.perfil} → ${a.to.perfil}: «${a.said}»${a.from.razonamiento.razones[0] ? `, porque ${a.from.razonamiento.razones[0]}` : ''}`}
+                      </title>
+                    </path>
+                  )
+                })}
+              </g>
+              {puntos.map((p) => {
+                const [x, y] = at(p.x, p.y)
+                const stance = stanceAt(p.id, p.postura)
+                const ready = stance !== null
+                const classes = [
+                  'map-dot',
+                  p.explicado && 'explained',
+                  changed.has(p.id) && 'changed',
+                  current?.id === p.id && 'speaking',
+                ]
+                  .filter(Boolean)
+                  .join(' ')
+                return (
+                  <circle
+                    key={p.id}
+                    className={classes}
+                    data-ready={ready || undefined}
+                    cx={x}
+                    cy={y}
+                    r={p.explicado ? 4.6 : 3}
+                    style={{ fill: colorFor(stance, opciones) }}
+                    onClick={p.explicado ? () => onSelect(p.id) : undefined}
+                  >
+                    <title>{`${stance ?? 'Sin responder'} · ${Math.round(Math.hypot(p.x, p.y))} m`}</title>
+                  </circle>
+                )
+              })}
+              <rect className="map-site" x="-7" y="-7" width="14" height="14" rx="3" />
             </g>
-            {puntos.map((p) => {
-              const [x, y] = at(p.x, p.y)
-              const stance = stanceAt(p.id, p.postura)
-              const ready = stance !== null
-              const classes = [
-                'map-dot',
-                p.explicado && 'explained',
-                changed.has(p.id) && 'changed',
-                current?.id === p.id && 'speaking',
-              ]
-                .filter(Boolean)
-                .join(' ')
-              return (
-                <circle
-                  key={p.id}
-                  className={classes}
-                  data-ready={ready || undefined}
-                  cx={x}
-                  cy={y}
-                  r={p.explicado ? 4.6 : 3}
-                  style={{ fill: colorFor(stance, opciones) }}
-                  onClick={p.explicado ? () => onSelect(p.id) : undefined}
-                >
-                  <title>{`${stance ?? 'Sin responder'} · ${Math.round(Math.hypot(p.x, p.y))} m`}</title>
-                </circle>
-              )
-            })}
-            <rect className="map-site" x="-7" y="-7" width="14" height="14" rx="3" />
+            {etapa && tilted && (
+              <g
+                className="map-building"
+                transform={`scale(0.8) translate(${-STAGE_ANCHOR[0]},${-STAGE_ANCHOR[1]})`}
+                // oxlint-disable-next-line react/no-danger
+                dangerouslySetInnerHTML={{ __html: stageArt(etapa, { suelo: false }) }}
+              />
+            )}
           </g>
         </svg>
         {current && !playing && (
@@ -379,9 +370,7 @@ export function SimMap({
       </div>
       {talked && <Conversation output={output} round={shown} onSelect={onSelect} />}
       <figcaption className="muted small">
-        {scale === 'todo'
-          ? `Manzanas reales del censo, todo a escala: cada punto está en la manzana del agente${outside ? `; ${outside} ${outside === 1 ? 'agente vive' : 'agentes viven'} más lejos y ${outside === 1 ? 'queda' : 'quedan'} en el borde` : ''}.`
-          : 'Primer kilómetro a escala; más allá, los puntos se juntan en el borde.'}{' '}
+        {`Manzanas reales del censo, todo a escala: cada punto está en la manzana del agente${outside ? `; ${outside} ${outside === 1 ? 'agente vive' : 'agentes viven'} más lejos y ${outside === 1 ? 'queda' : 'quedan'} en el borde` : ''}.`}{' '}
         El color de cada anillo es la postura que más se repite en él. Los puntos con borde explican
         su postura: tócalos.
       </figcaption>
