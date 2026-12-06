@@ -14,6 +14,13 @@ export const LOCAL = process.env.DESTINO === 'local' || process.argv.includes('-
 if (!LOCAL && (!SUPABASE_URL || !SUPABASE_SECRET_KEY)) throw new Error('Faltan SUPABASE_URL o SUPABASE_SECRET_KEY en .env');
 if (LOCAL) console.log('🖥️  Destino: PostgreSQL local ' + (process.env.LOCAL_PGDATABASE ?? 'metrics_mejorada') + ' (no Supabase)');
 
+// The .env PG* point to Supabase, and psql prefers PGPASSWORD over the passfile.
+function envSinSupabase() {
+  const env = { ...process.env };
+  for (const k of Object.keys(env)) if (/^PG[A-Z]+$/.test(k)) delete env[k];
+  return env;
+}
+
 /** Ejecuta SQL en el PostgreSQL local con psql y devuelve la salida (sin encabezados). */
 export function sqlLocal(sql) {
   const r = spawnSync(process.env.LOCAL_PSQL ?? 'psql', [
@@ -22,7 +29,7 @@ export function sqlLocal(sql) {
     '-X', '-q', '-t', '-A', '-v', 'ON_ERROR_STOP=1',
   ], {
     input: sql, encoding: 'utf8', maxBuffer: 1 << 30,
-    env: { ...process.env, PGCLIENTENCODING: 'UTF8', ...(process.env.LOCAL_PGPASSFILE ? { PGPASSFILE: process.env.LOCAL_PGPASSFILE } : {}) },
+    env: { ...envSinSupabase(), PGCLIENTENCODING: 'UTF8', ...(process.env.LOCAL_PGPASSFILE ? { PGPASSFILE: process.env.LOCAL_PGPASSFILE } : {}) },
   });
   if (r.error) throw r.error;
   if (r.status !== 0) throw new Error('psql: ' + r.stderr);
