@@ -12,9 +12,8 @@ import {
   SimulationView,
   SurroundingsView,
   TableView,
-  WebFetchView,
-  WebSearchView,
 } from './views'
+import { FilesView, FileView, WebPageView, WebResultsView } from './places'
 
 export function ToolView({ part }: { part: ToolPart }) {
   if (part.state === 'output-error') return null
@@ -51,10 +50,14 @@ export function ToolView({ part }: { part: ToolPart }) {
       return <PlacesView output={part.output} />
     case 'tool-geocodificar':
       return <GeocodeView output={part.output} />
-    case 'tool-web_search':
-      return <WebSearchView output={part.output} />
-    case 'tool-web_fetch':
-      return <WebFetchView output={part.output} />
+    case 'tool-buscarWeb':
+      return <WebResultsView output={part.output} />
+    case 'tool-leerPagina':
+      return <WebPageView output={part.output} />
+    case 'tool-buscarArchivos':
+      return <FilesView output={part.output} />
+    case 'tool-leerArchivo':
+      return <FileView output={part.output} />
     default:
       return null
   }

@@ -1,4 +1,3 @@
-import { anthropic } from '@ai-sdk/anthropic'
 import { tool } from 'ai'
 import { z } from 'zod'
 import { listTables } from './catalog.server'
@@ -13,7 +12,9 @@ import {
   velumKey,
 } from './agents.server'
 import { backtest } from './backtest.server'
+import { placeTools } from './places.server'
 import { simulateProject, summarizeForModel } from './simulation.server'
+import { webTools } from './web.server'
 import { availableSurveys, questionsUnion, SURVEYS } from './surveys.server'
 
 const ACCENTED = 'áéíóúüñÁÉÍÓÚÜÑ'
@@ -283,55 +284,6 @@ export const tools = {
     execute: ({ lat, lon, lugar }) => aquifersAt(lat, lon, lugar),
   }),
 
-  buscarLugar: tool({
-    description:
-      'Ubica un lugar con nombre que ya está en Supabase: centros de salud (CESFAM, SAPU, hospitales; MINSAL), colegios (MINEDUC), paraderos y estaciones de metro (DTPM) y proyectos con RCA (SEIA). Busca por palabras del nombre, tipo o dirección y devuelve coordenadas y fuente. Úsala antes que geocodificar.',
-    inputSchema: z.object({
-      texto: z.string().describe('Palabras del nombre, tipo o dirección, ej. "cesfam bellavista"'),
-      comuna: z.string().optional().describe('Comuna para acotar, ej. La Florida'),
-    }),
-    execute: async ({ texto, comuna }) => {
-      const patterns = fold(texto)
-        .toLowerCase()
-        .split(/\s+/)
-        .filter((word) => word.length > 1)
-        .map((word) => `%${word}%`)
-      if (!patterns.length) return { texto, comuna: comuna ?? null, lugares: [] }
-      const lugares = await readOnly(
-        (sql) => sql<
-          {
-            capa: string
-            nombre: string
-            detalle: string | null
-            direccion: string | null
-            comuna: string | null
-            lat: number
-            lon: number
-            fuente_url: string | null
-          }[]
-        >`
-          with lugares as (
-            select 'Salud' as capa, nombre, tipo as detalle, direccion, comuna, lat, lon, fuente_url
-            from public.minsal_establecimientos
-            union all
-            select 'Colegio', nombre, dependencia, null, comuna, lat, lon, fuente_url from public.mineduc_colegios
-            union all
-            select 'Transporte', nombre, modo, null, null, lat, lon, fuente_url from public.dtpm_paraderos
-            union all
-            select 'Proyecto SEIA', nombre, tipologia, null, comunas, lat, lon, fuente_url from public.seia_proyectos
-          )
-          select capa, nombre, detalle, direccion, comuna, lat::float8 as lat, lon::float8 as lon, fuente_url
-          from lugares
-          where lat is not null
-            and lower(translate(concat_ws(' ', nombre, detalle, direccion), ${ACCENTED}, ${PLAIN})) like all (${patterns})
-            ${comuna ? sql`and lower(translate(comuna, ${ACCENTED}, ${PLAIN})) like ${`%${fold(comuna).toLowerCase()}%`}` : sql``}
-          order by capa, nombre
-          limit 12`,
-      )
-      return { texto, comuna: comuna ?? null, lugares }
-    },
-  }),
-
   geocodificar: tool({
     description:
       'Convierte una dirección, cruce de calles o lugar que no está en buscarLugar en coordenadas, con OpenStreetMap (Nominatim). Solo envía el texto del lugar. Acotado a la Región Metropolitana.',
@@ -360,19 +312,6 @@ export const tools = {
       }
     },
   }),
-
-  web_search: anthropic.tools.webSearch_20250305({
-    maxUses: 3,
-    userLocation: {
-      type: 'approximate',
-      country: 'CL',
-      region: 'Región Metropolitana',
-      city: 'Santiago',
-      timezone: 'America/Santiago',
-    },
-  }),
-
-  web_fetch: anthropic.tools.webFetch_20250910({ maxUses: 3, maxContentTokens: 8000 }),
 
   buscarProyectos: tool({
     description:
@@ -718,4 +657,6 @@ export const tools = {
       })
     },
   }),
+  ...placeTools,
+  ...webTools,
 }

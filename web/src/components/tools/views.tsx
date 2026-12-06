@@ -925,51 +925,6 @@ export function GeocodeView({ output }: { output: ToolOutput<'geocodificar'> }) 
   )
 }
 
-const host = (url: string) => {
-  try {
-    return new URL(url).hostname.replace(/^www\./, '')
-  } catch {
-    return url
-  }
-}
-
-export function WebSearchView({ output }: { output: ToolOutput<'web_search'> }) {
-  if (!Array.isArray(output) || !output.length)
-    return <p className="muted">La búsqueda web no devolvió resultados.</p>
-  return (
-    <div className="web-sources">
-      <p className="sub small">
-        <span className="pill web">Fuente web</span> No verificado por Metrics: revisa cada enlace.
-      </p>
-      <ul className="places">
-        {output.map((r) => (
-          <li key={r.url}>
-            <a href={r.url} target="_blank" rel="noreferrer">
-              {r.title ?? host(r.url)}
-            </a>
-            <span className="muted small">
-              {host(r.url)}
-              {r.pageAge ? ` · ${r.pageAge}` : ''}
-            </span>
-          </li>
-        ))}
-      </ul>
-    </div>
-  )
-}
-
-export function WebFetchView({ output }: { output: ToolOutput<'web_fetch'> }) {
-  return (
-    <p className="small">
-      <span className="pill web">Fuente web</span>{' '}
-      <a href={output.url} target="_blank" rel="noreferrer">
-        {output.content?.title ?? host(output.url)}
-      </a>
-      {output.retrievedAt ? <span className="muted"> · leída {output.retrievedAt}</span> : null}
-    </p>
-  )
-}
-
 export function BacktestView({ output }: { output: ToolOutput<'validarConCasosReales'> }) {
   if (output.error !== null) return <p className="muted">{output.error}</p>
   const { casos, resumen } = output

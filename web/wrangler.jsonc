@@ -6,12 +6,15 @@
   "main": "@tanstack/react-start/server-entry",
   "observability": { "enabled": true },
   "vars": { "CHAT_MODEL": "claude-haiku-5-5" },
+  "r2_buckets": [{ "binding": "ARCHIVOS", "bucket_name": "metrics-archivos", "remote": true }],
   "hyperdrive": [{ "binding": "HYPERDRIVE", "id": "68ff4495b0c84067ae10960d68119651" }],
   "secrets": {
     "required": [
       "ANTHROPIC_API_KEY",
       "SUBQ_API_KEY",
       "VELUM_API_KEY",
+      "FIRECRAWL_API_KEY",
+      "MISTRAL_API_KEY",
       "BETTER_AUTH_SECRET",
       "GITHUB_CLIENT_ID",
       "GITHUB_CLIENT_SECRET",

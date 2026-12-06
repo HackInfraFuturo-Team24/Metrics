@@ -1,6 +1,12 @@
 import { execFileSync } from 'node:child_process'
 
-const keys = ['ANTHROPIC_API_KEY', 'SUBQ_API_KEY', 'VELUM_API_KEY']
+const keys = [
+  'ANTHROPIC_API_KEY',
+  'SUBQ_API_KEY',
+  'VELUM_API_KEY',
+  'FIRECRAWL_API_KEY',
+  'MISTRAL_API_KEY',
+]
 
 const missing = keys.filter((key) => !process.env[key])
 if (missing.length > 0) {

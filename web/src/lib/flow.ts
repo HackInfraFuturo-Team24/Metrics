@@ -24,8 +24,9 @@ const PROCESS_ONLY = new Set<ToolName>([
   'consultarTabla',
   'buscarLugar',
   'geocodificar',
-  'web_search',
-  'web_fetch',
+  'buscarWeb',
+  'leerPagina',
+  'buscarArchivos',
 ])
 
 export const toolName = (part: ToolPart) => part.type.slice(5) as ToolName
@@ -70,10 +71,14 @@ export function describe(name: ToolName, input: Input): string {
       return `Buscó el lugar${quote(input.texto)}${where(input.comuna)}`
     case 'geocodificar':
       return `Ubicó${quote(input.lugar)} en OpenStreetMap`
-    case 'web_search':
-      return `Buscó en la web${quote(input.query)}`
-    case 'web_fetch':
+    case 'buscarWeb':
+      return `Buscó en la web${quote(input.consulta)}`
+    case 'leerPagina':
       return `Leyó una página web${typeof input.url === 'string' ? ` (${hostOf(input.url)})` : ''}`
+    case 'buscarArchivos':
+      return `Buscó archivos fuente${quote(input.texto)}`
+    case 'leerArchivo':
+      return `Leyó el archivo${quote(input.archivo)}`
   }
 }
 
@@ -129,9 +134,14 @@ export function project(parts: ChatPart[]): Flow {
         error: part.state === 'output-error' ? part.errorText : undefined,
       })
       if (part.state !== 'output-error' && !PROCESS_ONLY.has(name)) flow.shown.push(part)
-      if (name === 'web_fetch' && part.state === 'output-available' && !part.preliminary) {
-        const url = (part.output as { url?: string } | undefined)?.url
-        if (url && !flow.sources.some((s) => s.url === url)) flow.sources.push({ url, title: null })
+      if (part.state === 'output-available' && !part.preliminary) {
+        const add = (url: string, title: string | null) => {
+          if (!flow.sources.some((s) => s.url === url)) flow.sources.push({ url, title })
+        }
+        if (part.type === 'tool-leerPagina') add(part.output.url, part.output.titulo)
+        if (part.type === 'tool-buscarWeb') {
+          for (const r of part.output.resultados) add(r.url, r.titulo)
+        }
       }
     }
   })
