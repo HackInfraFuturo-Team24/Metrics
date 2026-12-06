@@ -139,6 +139,7 @@ for (const caso of casos) {
     puntaje: `${passed}/${total}`,
     segundos: Math.round(run.ms / 1000),
     herramientas: run.tools.map((t) => t.name),
+    llamadas: run.tools,
     chequeoHerramientas: toolChecks,
     criterios: criterios.map((c, i) => ({ criterio: caso.criterios[i], ...c })),
     erroresTools: run.errors,
