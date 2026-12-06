@@ -20,7 +20,9 @@
     "deploy": "vite build && wrangler deploy",
     "cf-typegen": "wrangler types",
     "secrets:push": "node --env-file=../.env scripts/push-secrets.mjs",
-    "db:hyperdrive": "node --env-file=../.env scripts/create-hyperdrive.mjs"
+    "db:hyperdrive": "node --env-file=../.env scripts/create-hyperdrive.mjs",
+    "archivos:r2": "node --env-file=../.env scripts/archivos-a-r2.mjs",
+    "evals": "node --env-file=../.env evals/run.mjs"
   },
   "dependencies": {
     "@ai-sdk/anthropic": "^4.0.115",
@@ -47,6 +49,7 @@
     "@types/react": "^19.2.0",
     "@types/react-dom": "^19.2.0",
     "@vitejs/plugin-react": "^6.0.1",
+    "esbuild": "0.28.2",
     "oxfmt": "^0.81.0",
     "oxlint": "^1.96.0",
     "typescript": "^6.0.2",

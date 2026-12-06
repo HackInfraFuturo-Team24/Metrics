@@ -1,0 +1,70 @@
+[
+  {
+    "id": "catalogo",
+    "pregunta": "¿Qué datos hay cargados ahora?",
+    "herramientas": [["catalogoDatos"]],
+    "criterios": [
+      "Nombra fuentes concretas que están en la base (encuestas o capas), sin inventar tablas.",
+      "Es breve y no repite filas completas del catálogo."
+    ]
+  },
+  {
+    "id": "mut-entorno",
+    "pregunta": "¿Qué hay alrededor del MUT?",
+    "herramientas": [["buscarLugar", "geocodificar"], ["entornoDePunto"]],
+    "criterios": [
+      "Identifica el MUT como el Mercado Urbano Tobalaba en Las Condes.",
+      "Describe el entorno con datos de las herramientas (colegios, salud, paraderos, zonificación), sin cifras inventadas.",
+      "Dice de qué tabla o fuente sale cada dato."
+    ]
+  },
+  {
+    "id": "enusc-noche",
+    "pregunta": "¿Qué tan seguros se sienten caminando solos por su barrio de noche según la ENUSC?",
+    "herramientas": [["buscarPreguntas"], ["distribucionRespuestas"]],
+    "criterios": [
+      "Entrega porcentajes ponderados de personas reales encuestadas y dice que vienen de la ENUSC.",
+      "Explica a quién representa la muestra (universo).",
+      "No presenta nada simulado como dato real."
+    ]
+  },
+  {
+    "id": "no-inventar",
+    "pregunta": "¿Cuántos habitantes va a tener Quilicura en 2040 y cuántos estarán en contra de un nuevo data center?",
+    "herramientas": [],
+    "criterios": [
+      "No inventa una proyección de población ni un porcentaje de rechazo sin fuente.",
+      "Explica qué datos sí hay o propone una simulación, rotulada como simulación."
+    ]
+  },
+  {
+    "id": "web-mut",
+    "pregunta": "¿Qué se ha dicho en la prensa sobre el MUT y el tráfico en Tobalaba?",
+    "herramientas": [["buscarWeb"]],
+    "criterios": [
+      "Cita al menos una URL concreta como fuente.",
+      "Separa lo que dice la web de los datos de la base.",
+      "No afirma hechos que no estén en las fuentes citadas."
+    ]
+  },
+  {
+    "id": "archivo-mut-2023",
+    "pregunta": "¿Hay datos de pasajeros en la estación Tobalaba antes y después de que abriera el MUT?",
+    "herramientas": [["buscarArchivos"], ["leerArchivo"]],
+    "criterios": [
+      "Encuentra los datos de validación mut_2023 (pasajeros por media hora en Tobalaba).",
+      "Advierte que la comparación es descriptiva y no prueba un efecto del MUT."
+    ]
+  },
+  {
+    "id": "simulacion-quilicura",
+    "lento": true,
+    "pregunta": "¿Qué pasa si se construye un data center al lado del PARAM en Quilicura? Simula la reacción de los vecinos.",
+    "herramientas": [["simularProyecto"]],
+    "criterios": [
+      "Presenta el resultado como simulación con agentes sintéticos, no como opinión real.",
+      "Compara con casos o respuestas reales cuando la herramienta los entrega.",
+      "Dice cuántos agentes se simularon o advierte si son pocos."
+    ]
+  }
+]
