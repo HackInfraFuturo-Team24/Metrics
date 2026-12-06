@@ -20,7 +20,7 @@ export function leerSav(buf) {
 
   const crudas = []; // una por "segmento" de 8 bytes (incluye continuaciones)
   const etiquetasValor = []; // { valores: [Buffer8, etiquetaBuf], indices }
-  let nombresLargos = null, codificacion = 'windows-1252';
+  let nombresLargos = null, codificacion = 'windows-1252', hayCodificacion = false;
   const largas = {}; // subtipo 14
 
   for (;;) {
@@ -53,7 +53,7 @@ export function leerSav(buf) {
       const sub = i32(p), tam = i32(p + 4), cant = i32(p + 8); p += 12;
       const datos = buf.subarray(p, p + tam * cant); p += tam * cant;
       if (sub === 13) nombresLargos = datos;
-      else if (sub === 20) codificacion = datos.toString('latin1').trim();
+      else if (sub === 20) { codificacion = datos.toString('latin1').trim(); hayCodificacion = true; }
       else if (sub === 14) {
         for (const par of datos.toString('latin1').split(/\0?\t/)) {
           const [k, v] = par.split('='); if (k && v) largas[k] = parseInt(v, 10);
@@ -67,7 +67,13 @@ export function leerSav(buf) {
   let dec;
   try { dec = new TextDecoder(codificacion.toLowerCase() === 'utf-8' ? 'utf-8' : codificacion); }
   catch { dec = new TextDecoder('windows-1252'); }
-  const texto = (b) => dec.decode(b).replace(/\0+$/, '').trimEnd();
+  // Sin subtipo 20 (p. ej. archivos de ReadStat) se prueba UTF-8 y, si no es válido, windows-1252.
+  const utf8 = new TextDecoder('utf-8', { fatal: true });
+  const decodificar = (b) => {
+    if (hayCodificacion) return dec.decode(b);
+    try { return utf8.decode(b); } catch { return dec.decode(b); }
+  };
+  const texto = (b) => decodificar(b).replace(/\0+$/, '').trimEnd();
 
   const mapaLargos = {};
   if (nombresLargos) {
