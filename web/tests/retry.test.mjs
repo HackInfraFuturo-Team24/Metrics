@@ -31,3 +31,12 @@ test('after the last retry the connection error surfaces', async () => {
   await assert.rejects(retryConnection(db.run, { waits: [0, 0] }), /CONNECT_TIMEOUT/)
   assert.equal(db.calls(), 3)
 })
+
+test('a full connection pool is retried', async () => {
+  const full = new Error(
+    '(EMAXCONNSESSION) max clients reached in session mode - max clients are limited to pool_size: 15',
+  )
+  const db = failing([full, full])
+  assert.equal(await retryConnection(db.run, { waits: [0, 0, 0] }), 'ok')
+  assert.equal(db.calls(), 3)
+})

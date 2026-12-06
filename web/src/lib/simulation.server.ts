@@ -1,3 +1,4 @@
+import type postgres from 'postgres'
 import {
   deriveSeed,
   estimateHaikuCostUsd,
@@ -113,8 +114,18 @@ type CasenRow = {
   decil_autonomo: number | null
   pobreza: string | null
   area: string | null
+  numper: string | null
+  tipohogar: string | null
+  oficio: string | null
   opiniones: Record<string, string> | null
 }
+
+const householdColumns = (sql: postgres.TransactionSql) => sql`
+  e.respuestas ->> 'numper' as numper,
+  (select v.etiquetas ->> (e.respuestas ->> 'tipohogar') from public.casen_variables v
+    where v.variable = 'tipohogar' and v.anio = e.anio) as tipohogar,
+  (select v.etiquetas ->> (e.respuestas ->> 'oficio1_08') from public.casen_variables v
+    where v.variable = 'oficio1_08' and v.anio = e.anio) as oficio`
 
 async function panel(comuna: string, size: number) {
   return readOnly(
@@ -126,6 +137,7 @@ async function panel(comuna: string, size: number) {
         limit ${size}
       )
       select 0 as i, e.sexo, e.edad, e.nivel_educacional, e.actividad, e.decil_autonomo, e.pobreza, e.area,
+             ${householdColumns(sql)},
              (select jsonb_object_agg(left(v.pregunta, 80), coalesce(v.etiquetas ->> (r.value #>> '{}'), r.value #>> '{}'))
               from jsonb_each(e.respuestas) r
               join public.casen_variables v on v.variable = r.key and v.anio = e.anio) as opiniones
@@ -146,6 +158,7 @@ async function matchCasen(targets: Target[]) {
   return readOnly(
     (sql) => sql<CasenRow[]>`
       select t.i, e.sexo, e.edad, e.nivel_educacional, e.actividad, e.decil_autonomo, e.pobreza, e.area,
+             ${householdColumns(sql)},
              (select jsonb_object_agg(left(v.pregunta, 80), coalesce(v.etiquetas ->> (r.value #>> '{}'), r.value #>> '{}'))
               from jsonb_each(e.respuestas) r
               join public.casen_variables v on v.variable = r.key and v.anio = e.anio) as opiniones
@@ -319,12 +332,50 @@ const income = (decil: number | null, pobreza: string | null) =>
           ? 'su hogar tiene ingresos medios'
           : 'su hogar tiene ingresos altos'
 
+// Who the person lives with and what they do for a living, in plain words, so a reason can be about their home and
+// their routine and still come from a real CASEN answer. An unknown label yields no fact rather than a guess.
+const HOUSEHOLDS: [RegExp, string][] = [
+  [/unipersonal/i, 'vive solo/a'],
+  [/biparental con hijo/i, 'vive con su pareja y sus hijos'],
+  [/biparental sin hijo/i, 'vive con su pareja, sin hijos'],
+  [/monoparental/i, 'vive con un hijo o un padre, sin pareja en la casa'],
+  [/extens/i, 'vive con familia de varias generaciones o parientes'],
+  [/compuest/i, 'vive con familia y con personas que no son parientes'],
+  [/sin n[uú]cleo/i, 'comparte casa con parientes o conocidos, sin pareja ni hijos'],
+]
+
+const TRADES: [RegExp, string][] = [
+  [/fuerzas armadas/i, 'es de las Fuerzas Armadas'],
+  [/directo|gerente/i, 'trabaja como jefe/a o gerente'],
+  [/t[eé]cnico/i, 'trabaja como técnico/a'],
+  [/profesional/i, 'trabaja como profesional'],
+  [/administrativ/i, 'trabaja en tareas de oficina'],
+  [/servicios|vendedor|comercio/i, 'trabaja atendiendo público o vendiendo'],
+  [/agr[ií]col|agropecuari|forestal|pesquer/i, 'trabaja en el campo'],
+  [/oficiales|operarios|artesanos/i, 'trabaja en un oficio, como construcción o mecánica'],
+  [/operadores|m[aá]quinas|conductor/i, 'maneja máquinas o vehículos'],
+  [/elementales/i, 'hace trabajos manuales, de aseo o de carga'],
+]
+
+const labelFor = (table: [RegExp, string][], label: string | null) =>
+  label ? (table.find(([re]) => re.test(label))?.[1] ?? null) : null
+
+function household(row: CasenRow) {
+  const people = Number(row.numper)
+  return [
+    labelFor(HOUSEHOLDS, row.tipohogar),
+    people > 1 ? `en su casa viven ${people} personas` : null,
+  ]
+}
+
 function describeRow(row: CasenRow) {
+  const working = work(row.actividad) === 'trabaja'
   const datos = [
     row.sexo,
     row.edad ? `${row.edad} años` : null,
     row.nivel_educacional ? `estudios: ${row.nivel_educacional.toLowerCase()}` : null,
-    work(row.actividad),
+    (working && labelFor(TRADES, row.oficio)) || work(row.actividad),
+    ...household(row),
     income(row.decil_autonomo, row.pobreza),
   ].filter(Boolean)
   const opiniones = Object.entries(row.opiniones ?? {})
@@ -792,6 +843,7 @@ export async function* simulateProject(input: {
   let failures = 0
   let explicando = false
   const subqInitial = new Map<number, string>()
+  const decidedAt = new Map<number, number>()
   let calibracion: (Calibration | null)[] | null = null
   calibration?.then((c) => (calibracion = c))
   const buildTelemetry = (done: number): SimTelemetry => ({
@@ -906,6 +958,7 @@ export async function* simulateProject(input: {
         .filter((id) => agents[id].razonamiento)
         .map((id) => ({
           id,
+          orden: decidedAt.get(id) ?? 0,
           grupo: groupName(agents[id].grupo),
           perfil: agents[id].corto,
           ubicacion: agents[id].ubicacion,
@@ -953,6 +1006,7 @@ export async function* simulateProject(input: {
       .filter((v): v is Answer => Boolean(v))
     agent.historia[0] = r && !r.rechazo && options.includes(r.postura) ? r.postura : NO_MOTIVE
     razonados++
+    decidedAt.set(agent.id, razonados)
   }).finally(() => (settled = true))
   const subqFirst = Promise.all(
     agents.map((agent) => {

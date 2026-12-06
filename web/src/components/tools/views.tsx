@@ -1,4 +1,4 @@
-import { useState } from 'react'
+import { useId, useState } from 'react'
 import { DonutChart } from '#/components/agentic/donut-chart'
 import { ErrorNotice } from '#/components/agentic/error-notice'
 import { FilterChips } from '#/components/agentic/filter-chips'
@@ -404,88 +404,163 @@ const toMap = (x: number, y: number) => {
   return [x * k, -y * k] as const
 }
 
+type Toast = { id: number; quien: string; donde: string; postura: string }
+
+const NEAR_RADIUS = 300 * PX_PER_M
+const FAR_RADIUS = 132
+
+// A ring takes the color of the stance that leads in it; the tint grows toward the arc so the ring reads as an area.
+function RingTint({
+  id,
+  color,
+  inner,
+  outer,
+}: {
+  id: string
+  color: string
+  inner: number
+  outer: number
+}) {
+  return (
+    <>
+      <radialGradient id={id} gradientUnits="userSpaceOnUse" cx="0" cy="0" r={outer}>
+        <stop offset={inner / outer} stopColor={color} stopOpacity="0.04" />
+        <stop offset="0.82" stopColor={color} stopOpacity="0.12" />
+        <stop offset="1" stopColor={color} stopOpacity="0.24" />
+      </radialGradient>
+      <path
+        className="map-tint"
+        fill={`url(#${id})`}
+        fillRule="evenodd"
+        d={`M${outer},0a${outer},${outer} 0 1,0 ${-2 * outer},0a${outer},${outer} 0 1,0 ${2 * outer},0z${
+          inner
+            ? `M${inner},0a${inner},${inner} 0 1,0 ${-2 * inner},0a${inner},${inner} 0 1,0 ${2 * inner},0z`
+            : ''
+        }`}
+      />
+    </>
+  )
+}
+
 function ProjectMap({
   puntos,
   mapa,
   options,
   selected,
   onSelect,
+  tints,
+  toasts,
 }: Pick<Simulation, 'puntos' | 'mapa'> & {
   options: string[]
   selected: number | null
   onSelect: (id: number) => void
+  tints: { near: string | null; far: string | null }
+  toasts: Toast[]
 }) {
+  const uid = useId().replace(/[^a-zA-Z0-9]/g, '')
+  const latest = toasts[0]?.id ?? null
   return (
     <figure className="sim-map">
-      <svg
-        viewBox="-170 -170 340 340"
-        role="img"
-        aria-label="Mapa referencial de posturas por distancia"
-      >
-        <defs>
-          <clipPath id="sim-map-clip">
-            <rect x="-170" y="-170" width="340" height="340" rx="18" />
-          </clipPath>
-        </defs>
-        <g clipPath="url(#sim-map-clip)">
-          <rect x="-170" y="-170" width="340" height="340" className="map-ground" />
-          <g className="map-blocks" transform={`scale(${PX_PER_M})`}>
-            {mapa?.manzanas.map((d, i) => (
-              <path key={i} d={d} />
-            ))}
+      <div className="sim-map-frame">
+        <svg
+          viewBox="-250 -170 640 340"
+          role="img"
+          aria-label="Mapa referencial de posturas por distancia"
+        >
+          <defs>
+            <clipPath id={`${uid}clip`}>
+              <rect x="-250" y="-170" width="640" height="340" rx="18" />
+            </clipPath>
+          </defs>
+          <g clipPath={`url(#${uid}clip)`}>
+            <rect x="-250" y="-170" width="640" height="340" className="map-ground" />
+            <g className="map-blocks" transform={`scale(${PX_PER_M})`}>
+              {mapa?.manzanas.map((d, i) => (
+                <path key={i} d={d} />
+              ))}
+            </g>
+            {tints.far && (
+              <RingTint id={`${uid}far`} color={tints.far} inner={NEAR_RADIUS} outer={FAR_RADIUS} />
+            )}
+            {tints.near && (
+              <RingTint id={`${uid}near`} color={tints.near} inner={0} outer={NEAR_RADIUS} />
+            )}
+            <circle className="map-ring far" r={FAR_RADIUS} />
+            <circle className="map-ring" r={NEAR_RADIUS} />
+            <text className="map-label" x="4" y={-NEAR_RADIUS - 3}>
+              300 m
+            </text>
+            <text className="map-label" x="4" y={-135}>
+              1 km
+            </text>
+            {mapa?.etiquetas.map((e) => {
+              const [x, y] = toMap(e.x, e.y)
+              return (
+                <text key={e.texto} className="map-place" x={x} y={y} textAnchor="middle">
+                  {e.texto}
+                </text>
+              )
+            })}
+            {puntos.map((p) => {
+              const [x, y] = toMap(p.x, p.y)
+              const ready = p.postura !== null
+              const label = `${p.postura ?? 'Sin responder'} · ${Math.round(Math.hypot(p.x, p.y))} m`
+              return p.explicado ? (
+                <circle
+                  key={p.id}
+                  className={`map-dot explained${selected === p.id ? ' selected' : ''}${latest === p.id ? ' latest' : ''}`}
+                  data-ready={ready || undefined}
+                  cx={x}
+                  cy={y}
+                  r="4.6"
+                  style={{ fill: colorFor(p.postura, options) }}
+                  aria-hidden="true"
+                  onClick={() => onSelect(p.id)}
+                />
+              ) : (
+                <circle
+                  key={p.id}
+                  className="map-dot"
+                  data-ready={ready || undefined}
+                  cx={x}
+                  cy={y}
+                  r="3"
+                  style={{ fill: colorFor(p.postura, options) }}
+                >
+                  <title>{label}</title>
+                </circle>
+              )
+            })}
+            <rect className="map-site" x="-7" y="-7" width="14" height="14" rx="3" />
           </g>
-          <circle className="map-ring far" r={132} />
-          <circle className="map-ring" r={300 * PX_PER_M} />
-          <text className="map-label" x="4" y={-300 * PX_PER_M - 3}>
-            300 m
-          </text>
-          <text className="map-label" x="4" y={-135}>
-            1 km
-          </text>
-          {mapa?.etiquetas.map((e) => {
-            const [x, y] = toMap(e.x, e.y)
-            return (
-              <text key={e.texto} className="map-place" x={x} y={y} textAnchor="middle">
-                {e.texto}
-              </text>
-            )
-          })}
-          {puntos.map((p) => {
-            const [x, y] = toMap(p.x, p.y)
-            const ready = p.postura !== null
-            const label = `${p.postura ?? 'Sin responder'} · ${Math.round(Math.hypot(p.x, p.y))} m`
-            return p.explicado ? (
-              <circle
-                key={p.id}
-                className={`map-dot explained${selected === p.id ? ' selected' : ''}`}
-                data-ready={ready || undefined}
-                cx={x}
-                cy={y}
-                r="4.6"
-                style={{ fill: colorFor(p.postura, options) }}
-                aria-hidden="true"
-                onClick={() => onSelect(p.id)}
-              />
-            ) : (
-              <circle
-                key={p.id}
-                className="map-dot"
-                data-ready={ready || undefined}
-                cx={x}
-                cy={y}
-                r="3"
-                style={{ fill: colorFor(p.postura, options) }}
-              >
-                <title>{label}</title>
-              </circle>
-            )
-          })}
-          <rect className="map-site" x="-7" y="-7" width="14" height="14" rx="3" />
-        </g>
-      </svg>
+        </svg>
+        {toasts.length > 0 && (
+          <ol className="map-toasts" aria-live="polite" aria-label="Últimas posturas">
+            {toasts.map((t) => (
+              <li key={t.id}>
+                <button
+                  type="button"
+                  className="map-toast"
+                  aria-label={`${t.postura}: ${t.quien}, ${t.donde}. Ver sus razones`}
+                  onClick={() => onSelect(t.id)}
+                >
+                  <i style={{ background: paint(t.postura, options) }} aria-hidden="true" />
+                  <span className="map-toast-text">
+                    <b>{t.postura}</b>
+                    <span>
+                      {t.quien} · {t.donde}
+                    </span>
+                  </span>
+                </button>
+              </li>
+            ))}
+          </ol>
+        )}
+      </div>
       <figcaption className="muted small">
         Manzanas reales del censo hasta 1 km, a escala; más allá los puntos se juntan en el borde.
-        Los puntos con borde explican su postura: tócalos.
+        El color de cada anillo es la postura que más se repite en él. Los puntos con borde explican
+        su postura: tócalos.
       </figcaption>
     </figure>
   )
@@ -498,6 +573,18 @@ const topOption = (d: Record<string, number> | undefined) =>
         undefined,
       )
     : undefined
+
+const ringColor = (output: Simulation, name: string) => {
+  const ring = output.grupos.find((g) => g.nombre.startsWith(name))
+  const d = ring?.rondas.at(-1)?.distribucion
+  if (!d) return null
+  const top = topOption(
+    Object.fromEntries(
+      Object.entries(d).filter(([option, share]) => option !== 'Sin respaldo' && share > 0),
+    ),
+  )
+  return top ? colorFor(top[0], output.opciones) : null
+}
 
 function Progress({ output }: { output: Simulation }) {
   const label =
@@ -1039,6 +1126,25 @@ export function ProjectSimulationView({ output }: { output: ToolOutput<'simularP
           options={opciones}
           selected={null}
           onSelect={openAgent}
+          tints={{ near: ringColor(output, 'Al frente'), far: ringColor(output, 'El barrio') }}
+          toasts={
+            output.explicando
+              ? output.explicados
+                  .filter((e) => (e.orden ?? 0) > 0)
+                  .reduce<Explained[]>((top, e) => {
+                    const at = top.findIndex((x) => (x.orden ?? 0) < (e.orden ?? 0))
+                    return (
+                      at < 0 ? [...top, e] : [...top.slice(0, at), e, ...top.slice(at)]
+                    ).slice(0, 3)
+                  }, [])
+                  .map((e) => ({
+                    id: e.id,
+                    quien: e.perfil,
+                    donde: e.grupo.split(' · ')[0],
+                    postura: counted(e),
+                  }))
+              : []
+          }
         />
       ) : done && overall && opciones.length >= 2 && opciones.length <= 6 ? (
         <DonutChart

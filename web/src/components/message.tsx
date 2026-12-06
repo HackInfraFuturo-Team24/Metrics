@@ -2,6 +2,7 @@ import type { ChatMessage } from '#/lib/chat-types'
 import { toPlainText } from '#/lib/copy-text'
 import { describe, project, type ToolName, type ToolPart, toolName } from '#/lib/flow'
 import { AgentTrail } from './agent-trail'
+import { ThinkingLoader } from './agentic/thinking-loader'
 import { type ApprovalHandler, DecisionInbox } from './agentic/decision-inbox'
 import { useChatActions } from './chat-context'
 import { SimulationCompare } from './generative/compare'
@@ -155,6 +156,11 @@ export function Message({
             {flow.sources.length} {flow.sources.length === 1 ? 'enlace' : 'enlaces'} consultados
           </span>
         </InspectorButton>
+      )}
+      {streaming && flow.current && flow.shown.length > 0 && (
+        <div className="msg-live">
+          <ThinkingLoader label={flow.current.title} status="running" />
+        </div>
       )}
       {!streaming && (
         <MessageFooter

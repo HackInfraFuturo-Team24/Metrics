@@ -363,8 +363,8 @@ code {
 }
 
 .trail {
-  justify-self: start;
-  max-width: 100%;
+  justify-self: stretch;
+  min-width: 0;
 }
 
 .trail-trigger {
@@ -482,6 +482,10 @@ code {
 .trail-step-title .inspector-link {
   flex: none;
   margin: 0 0 0 auto;
+}
+
+.trail-step-ms + .inspector-link {
+  margin-left: 0;
   padding: 1px 10px;
   font-size: 0.75rem;
   color: var(--muted);
@@ -592,18 +596,19 @@ code {
   margin: 4px 0 12px;
 }
 
+.sim-map-frame {
+  position: relative;
+}
+
 .sim-map svg {
   display: block;
   width: 100%;
-  max-width: 360px;
-  aspect-ratio: 1 / 1;
-  margin: 0 auto;
+  height: auto;
+  border-radius: 14px;
 }
 
 .sim-map figcaption {
-  max-width: 360px;
-  margin: 6px auto 0;
-  text-align: center;
+  margin: 6px 0 0;
 }
 
 .map-ground {
@@ -3998,5 +4003,98 @@ body * {
 
   .gen-bar-track i {
     transition: none;
+  }
+}
+
+.map-tint {
+  pointer-events: none;
+  transition: fill 400ms ease;
+}
+
+.map-dot.latest {
+  stroke: var(--ink);
+  stroke-width: 2;
+}
+
+.map-toasts {
+  position: absolute;
+  top: 10px;
+  right: 10px;
+  display: grid;
+  gap: 6px;
+  width: min(15rem, 34%);
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.map-toast {
+  display: flex;
+  align-items: flex-start;
+  gap: 8px;
+  width: 100%;
+  padding: 7px 10px;
+  border: 1px solid var(--line);
+  border-radius: 10px;
+  background: color-mix(in srgb, var(--bg) 92%, transparent);
+  box-shadow: 0 4px 14px rgb(0 0 0 / 0.06);
+  font: 0.75rem/1.3 var(--font);
+  text-align: left;
+  cursor: pointer;
+  transition:
+    opacity 220ms ease-out,
+    transform 260ms var(--ease-out);
+
+  @starting-style {
+    opacity: 0;
+    transform: translateY(-6px);
+  }
+}
+
+.map-toast i {
+  flex: none;
+  width: 8px;
+  height: 8px;
+  margin-top: 4px;
+  border-radius: 50%;
+}
+
+.map-toast-text {
+  display: grid;
+  min-width: 0;
+}
+
+.map-toast-text span {
+  overflow: hidden;
+  color: var(--muted);
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.map-toasts li:nth-child(2) .map-toast {
+  opacity: 0.8;
+}
+
+.map-toasts li:nth-child(3) .map-toast {
+  opacity: 0.55;
+}
+
+.msg-live {
+  justify-self: start;
+}
+
+@media (max-width: 640px) {
+  .map-toasts {
+    position: static;
+    width: auto;
+    margin-top: 8px;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .map-toast {
+    @starting-style {
+      transform: none;
+    }
   }
 }
