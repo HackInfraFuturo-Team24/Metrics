@@ -45,6 +45,12 @@ const PER_TABLE = 5
 const MAX_TITULARES = 3
 const NEAR_ZONE_M = 40
 const SAME_LOT_M = 40
+// One project often lists several street numbers, so a matching street and number must also be this close.
+const SAME_ADDRESS_M = 150
+
+export type AddressKey = { calle: string; numero: string }
+
+const wordPattern = (text: string) => `\\m${text.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')}\\M`
 // OGUC 1.4.11: an approved anteproyecto keeps its zoning rules for 180 days, or 1 year above 10,000 m² built.
 const ANTEPROYECTO_DAYS = 180
 const ANTEPROYECTO_LARGE_DAYS = 365
@@ -73,9 +79,11 @@ type RecordTable = {
   titular: string | null
   titularNorm: string | null
   estado: string | null
+  address: string | null
 }
 
 export type FichaItem = {
+  misma_direccion: boolean
   titulo: string | null
   detalle: string | null
   fecha: string | null
@@ -136,6 +144,7 @@ async function recordTables(sql: Sql): Promise<RecordTable[]> {
       titular,
       titularNorm,
       estado: first(ESTADO),
+      address: first(['direccion_texto', 'direccion']),
     })
   }
   return tables
@@ -150,6 +159,7 @@ async function nearby(
   lat: number,
   lon: number,
   radio: number,
+  key: AddressKey | null,
 ): Promise<FichaCapa | null> {
   if (!t.geom) return null
   const point = sql`extensions.st_setsrid(extensions.st_point(${lon}, ${lat}), 4326)::extensions.geography`
@@ -158,13 +168,22 @@ async function nearby(
   const [{ total }] = await sql<{ total: number }[]>`
     select count(*)::int as total from public.${sql(t.name)} t where ${within}`
   if (!total) return null
+  const normalizedAddress = t.address
+    ? sql`public.normalizar_direccion(t.${sql(t.address)}::text)`
+    : null
+  const same =
+    key && normalizedAddress
+      ? sql`(extensions.st_distance(${geog}, ${point}) <= ${SAME_ADDRESS_M}
+             and ${normalizedAddress} ~ ${wordPattern(key.calle)}
+             and ${normalizedAddress} ~ ${wordPattern(key.numero)})`
+      : sql`false`
   const items = await sql<FichaItem[]>`
-    select coalesce(${text(sql, t.nameCol)}, ${text(sql, t.fallbackName)}) as titulo, ${text(sql, t.detail)} as detalle,
+    select ${same} as misma_direccion, coalesce(${text(sql, t.nameCol)}, ${text(sql, t.fallbackName)}) as titulo, ${text(sql, t.detail)} as detalle,
            ${text(sql, t.date)} as fecha, ${text(sql, t.titular)} as titular,
            round(extensions.st_distance(${geog}, ${point}))::int as distancia_m,
            ${text(sql, t.url)} as url
     from public.${sql(t.name)} t where ${within}
-    order by distancia_m limit ${PER_TABLE}`
+    order by 1 desc, distancia_m limit ${PER_TABLE}`
   return {
     tabla: t.name,
     etiqueta: t.label,
@@ -342,6 +361,14 @@ async function tramite(sql: Sql, lat: number, lon: number): Promise<Tramite | nu
 }
 
 // geocodificar_osm and comunas_ref come from migration 018, which only the local database has.
+async function addressKey(sql: Sql, direccion: string | undefined): Promise<AddressKey | null> {
+  if (!direccion || !(await hasFunction(sql, 'separar_direccion'))) return null
+  const [row] = await sql<{ calle: string | null; numero: string | null }[]>`
+    select public.clave_calle((s).calle) as calle, (s).numero as numero
+    from (select public.separar_direccion(${direccion}) as s) x`
+  return row?.calle && row.numero ? { calle: row.calle, numero: row.numero } : null
+}
+
 async function locate(sql: Sql, direccion: string | undefined, comuna: string | undefined) {
   if (!direccion || !comuna) return null
   if (!(await hasFunction(sql, 'geocodificar_osm'))) return null
@@ -390,10 +417,11 @@ export const fichaTools = {
                 : 'Falta la dirección o las coordenadas.',
             }
           const tables = await recordTables(sql)
+          const key = await addressKey(sql, direccion)
           const fn = await hasFunction(sql, 'normalizar_nombre')
           const capas: FichaCapa[] = []
           for (const t of tables) {
-            const capa = await nearby(sql, t, lat, lon, radio_m)
+            const capa = await nearby(sql, t, lat, lon, radio_m, key)
             if (capa) capas.push(capa)
           }
           const seen = new Map<string, { nombre: string; veces: number; pedido: boolean }>()
@@ -410,7 +438,8 @@ export const fichaTools = {
             })
           }
           if (titular) await remember(titular, true)
-          for (const capa of capas) for (const item of capa.items) await remember(item.titular)
+          for (const capa of capas)
+            for (const item of capa.items) await remember(item.titular, item.misma_direccion)
           const ordered = [...seen.entries()]
             // oxlint-disable-next-line unicorn/no-array-sort -- sorts a fresh copy; the TS lib target has no toSorted
             .sort((a, b) => Number(b[1].pedido) - Number(a[1].pedido) || b[1].veces - a[1].veces)
@@ -432,6 +461,11 @@ export const fichaTools = {
             norma: await zoning(sql, lat, lon),
             tramite: await tramite(sql, lat, lon),
             capas,
+            en_direccion: capas.flatMap((c) =>
+              c.items
+                .filter((i) => i.misma_direccion)
+                .map((i) => ({ ...i, tabla: c.tabla, etiqueta: c.etiqueta })),
+            ),
             titulares,
             tablas_revisadas: tables.map((t) => t.name),
           }

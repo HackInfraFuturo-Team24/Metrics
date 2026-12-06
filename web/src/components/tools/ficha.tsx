@@ -151,6 +151,33 @@ export function FichaView({ output }: { output: ToolOutput<'fichaDireccion'> }) 
       </p>
       <p className="muted small">{output.ubicacion}</p>
 
+      {output.en_direccion.length > 0 && (
+        <>
+          <p className="sub small">Registrado en esta misma dirección</p>
+          <ul className="examples">
+            {output.en_direccion.map((item, i) => (
+              // oxlint-disable-next-line react/no-array-index-key -- rows come from several tables without a shared id
+              <li key={`${item.tabla}-${i}`}>
+                <span className="small">
+                  {item.url ? (
+                    <a href={item.url} target="_blank" rel="noreferrer">
+                      {item.titulo ?? 'Sin nombre'}
+                    </a>
+                  ) : (
+                    (item.titulo ?? 'Sin nombre')
+                  )}
+                </span>
+                <span className="muted small">
+                  {[item.etiqueta, item.titular, item.detalle, item.fecha?.slice(0, 10)]
+                    .filter(Boolean)
+                    .join(' · ')}
+                </span>
+              </li>
+            ))}
+          </ul>
+        </>
+      )}
+
       <p className="sub small">Qué rige este terreno</p>
       <div className="facts">
         <Norma titulo="Plan regulador comunal" filas={norma.prc as Fila[] | null} />
