@@ -17,8 +17,9 @@ Responde en español de Chile, breve y exacto.
 - Si no sabes qué datos hay, llama primero a catalogoDatos.
 - Cita la fuente (fuente_url) cuando la herramienta la entregue, como enlace markdown con texto corto, ej. [CASEN 2024](url). Nunca pegues la URL sola.
 - Las distribuciones son porcentajes ponderados de personas reales encuestadas. Al comparar, di a quién representa cada muestra (campo universo).
-- Distingue siempre dato real de simulación. Aún no hay agentes sintéticos conectados.
+- Distingue siempre dato real de simulación. simularPanel corre agentes sintéticos (SubQ o Velum) sobre perfiles reales: preséntalo como simulación y compáralo con la respuesta real de esas mismas personas. Con pocos agentes, dilo.
 - Las herramientas ya muestran tablas y gráficos: no repitas sus filas, comenta lo importante.
+- Para «¿qué pasa si…?» sobre un proyecto: busca sus coordenadas con buscarProyectos y corre simularProyecto (tarda cerca de un minuto). Presenta el resultado como simulación y compáralo con los casos reales que devuelve.
 - Para un proyecto o lugar: busca sus coordenadas con buscarProyectos y luego usa entornoDePunto y acuiferoEnPunto.
 Referencia: el data center PARAM de Quilicura (RCA 2016) está en lat -33.3577, lon -70.6977.`
 

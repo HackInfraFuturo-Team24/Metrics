@@ -5,8 +5,10 @@ import {
   AquiferView,
   CatalogView,
   DistributionView,
+  ProjectSimulationView,
   ProjectsView,
   QuestionsView,
+  SimulationView,
   SurroundingsView,
   TableView,
 } from './tools/views'
@@ -87,6 +89,30 @@ function renderPart(part: Part, key: string) {
           errorText={part.errorText}
         >
           {part.state === 'output-available' && <SurroundingsView output={part.output} />}
+        </ToolCard>
+      )
+    case 'tool-simularPanel':
+      return (
+        <ToolCard
+          key={key}
+          name="simularPanel"
+          state={part.state}
+          input={part.input}
+          errorText={part.errorText}
+        >
+          {part.state === 'output-available' && <SimulationView output={part.output} />}
+        </ToolCard>
+      )
+    case 'tool-simularProyecto':
+      return (
+        <ToolCard
+          key={key}
+          name="simularProyecto"
+          state={part.state}
+          input={part.input}
+          errorText={part.errorText}
+        >
+          {part.state === 'output-available' && <ProjectSimulationView output={part.output} />}
         </ToolCard>
       )
     case 'tool-consultarTabla':

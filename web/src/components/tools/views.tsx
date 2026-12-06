@@ -230,3 +230,156 @@ export function SurroundingsView({ output }: { output: ToolOutput<'entornoDePunt
     </div>
   )
 }
+
+export function SimulationView({ output }: { output: ToolOutput<'simularPanel'> }) {
+  if (output.error || !output.opciones) return <p className="muted">{output.error}</p>
+  const { opciones, ejemplos = [], fallas = [] } = output
+  return (
+    <div className="simulation">
+      <p className="lede">
+        <span className="pill sim">Simulación</span> {output.modelo} · {output.respondieron} de{' '}
+        {output.agentes} agentes · aciertos {output.aciertos}/{output.respondieron}
+      </p>
+      <p className="muted small">{output.pregunta}</p>
+      <ul>
+        {opciones.map((o) => (
+          <li key={o.valor}>
+            <span>{o.valor}</span>
+            <span className="pair">
+              <span className="bar">
+                <i style={{ width: `${o.simulado * 100}%` }} />
+              </span>
+              <span className="bar real">
+                <i style={{ width: `${o.real * 100}%` }} />
+              </span>
+            </span>
+            <em>
+              {percent.format(o.simulado)}
+              <br />
+              <span className="muted">{percent.format(o.real)}</span>
+            </em>
+          </li>
+        ))}
+      </ul>
+      <p className="legend-row small">
+        <span>
+          <i className="swatch" /> Simulado
+        </span>
+        <span>
+          <i className="swatch real" /> Real (las mismas personas)
+        </span>
+      </p>
+      {ejemplos.length > 0 && (
+        <ul className="examples">
+          {ejemplos.map((e) => (
+            <li key={e.perfil}>
+              <span className="muted small">{e.perfil}</span>
+              <span className="small">
+                Real: <b>{e.real}</b> · Agente: <b>{e.simulado ?? 'sin respuesta válida'}</b>
+              </span>
+            </li>
+          ))}
+        </ul>
+      )}
+      {fallas.length > 0 && <p className="tool-body error small">{fallas.join(' · ')}</p>}
+    </div>
+  )
+}
+
+const STANCE_COLORS: Record<string, string> = {
+  'Apoya mucho': 'var(--positive)',
+  Apoya: 'color-mix(in srgb, var(--positive) 55%, white)',
+  'Le da lo mismo': '#d4d4d8',
+  Rechaza: 'color-mix(in srgb, var(--negative) 60%, white)',
+  'Rechaza mucho': 'var(--negative)',
+}
+
+export function ProjectSimulationView({ output }: { output: ToolOutput<'simularProyecto'> }) {
+  if (output.error || !output.rondas) return <p className="muted">{output.error}</p>
+  const { rondas, trayectorias = [], referencias = [] } = output
+  const final = rondas[rondas.length - 1]?.distribucion ?? {}
+  const rejection = (final['Rechaza'] ?? 0) + (final['Rechaza mucho'] ?? 0)
+  return (
+    <div className="project-sim">
+      <p className="lede">
+        <span className="pill sim">Simulación</span> {output.agentes} vecinos de {output.comuna}{' '}
+        (CASEN, ponderado) · {rondas.length - 1} rondas de conversación · SubQ Snap 1.3
+      </p>
+      <div className="rounds">
+        {rondas.map((r) => (
+          <div className="round" key={r.ronda}>
+            <span className="muted small">{r.ronda === 0 ? 'Inicio' : `Ronda ${r.ronda}`}</span>
+            <div className="stack">
+              {Object.entries(r.distribucion).map(([stance, share]) =>
+                share > 0 ? (
+                  <i
+                    key={stance}
+                    title={`${stance} ${percent.format(share)}`}
+                    style={{ width: `${share * 100}%`, background: STANCE_COLORS[stance] }}
+                  />
+                ) : null,
+              )}
+            </div>
+          </div>
+        ))}
+      </div>
+      <p className="legend-row small">
+        {Object.entries(STANCE_COLORS).map(([stance, color]) => (
+          <span key={stance}>
+            <i className="swatch" style={{ background: color }} /> {stance}{' '}
+            {percent.format(final[stance as keyof typeof final] ?? 0)}
+          </span>
+        ))}
+      </p>
+      <div className="facts">
+        <div className="fact">
+          <span className="muted small">Rechazo al final</span>
+          <b>{percent.format(rejection)}</b>
+        </div>
+        <div className="fact">
+          <span className="muted small">Cambiaron de postura</span>
+          <b>
+            {output.cambiaron} de {output.agentes}
+          </b>
+        </div>
+        {output.fallas ? (
+          <div className="fact">
+            <span className="muted small">Llamadas fallidas</span>
+            <b>{output.fallas}</b>
+          </div>
+        ) : null}
+      </div>
+      {trayectorias.length > 0 && (
+        <ul className="examples">
+          {trayectorias.map((t) => (
+            <li key={t.perfil + t.historia.join()}>
+              <span className="muted small">{t.perfil}</span>
+              <span className="small">{t.historia.join(' → ')}</span>
+            </li>
+          ))}
+        </ul>
+      )}
+      {referencias.length > 0 && (
+        <>
+          <p className="sub small">Referencia real: rechazo en casos documentados</p>
+          <ul className="examples">
+            {referencias.map((r) => (
+              <li key={r.caso}>
+                <span className="small">
+                  <b>{percent.format((r.pct_rechazo ?? 0) / 100)}</b> rechazo · {r.caso}
+                </span>
+                <span className="muted small">
+                  {[r.comuna, r.anio, r.tipo_proyecto].filter(Boolean).join(' · ')}
+                </span>
+              </li>
+            ))}
+          </ul>
+        </>
+      )}
+      <p className="muted small">
+        Red de vecinos sintética (Barabási–Albert, como en el paper), no geográfica. Cada agente
+        sortea su postura con las probabilidades del modelo.
+      </p>
+    </div>
+  )
+}

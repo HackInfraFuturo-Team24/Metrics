@@ -5,6 +5,7 @@ import { Textarea } from '@ui-sdk/react/textarea'
 import { DefaultChatTransport } from 'ai'
 import { useRef, useState } from 'react'
 import { Message } from '#/components/message'
+import { Models } from '#/components/models'
 import { authClient } from '#/lib/auth-client'
 import type { ChatMessage } from '#/lib/chat-types'
 import { getViewer } from '#/lib/session'
@@ -73,6 +74,7 @@ function Home() {
             ? `Supabase conectado · ${home.tables} tablas · ${home.surveys.join(', ')}`
             : 'Sin conexión a Supabase: revisa las variables PG* del .env en la raíz del repo'}
         </p>
+        <Models models={home.models} />
       </section>
 
       <main className="chat" aria-live="polite">

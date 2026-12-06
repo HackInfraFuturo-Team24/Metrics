@@ -696,3 +696,182 @@ body * {
   margin: 0;
   text-wrap: balance;
 }
+
+.models {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 14rem), 1fr));
+  gap: 8px;
+  max-width: 47.5rem;
+  margin: 18px auto 0;
+  padding: 0;
+  list-style: none;
+  text-align: left;
+}
+
+.models li {
+  display: flex;
+  gap: 10px;
+  padding: 10px 12px;
+  border: 1px solid var(--line);
+  border-radius: 12px;
+  background: var(--bg);
+}
+
+.models svg {
+  flex: none;
+  width: 20px;
+  height: 20px;
+  fill: none;
+  stroke: var(--muted);
+  stroke-width: 1.75;
+  stroke-linecap: round;
+  stroke-linejoin: round;
+}
+
+.models li.active svg {
+  stroke: var(--ink);
+}
+
+.models div {
+  display: grid;
+  gap: 2px;
+}
+
+.models b {
+  font-size: 0.875rem;
+  font-weight: 600;
+}
+
+.models span,
+.models small {
+  color: var(--muted);
+  font-size: 0.75rem;
+}
+
+.models li.active small {
+  color: var(--positive);
+  font-weight: 500;
+}
+
+.simulation ul {
+  margin: 10px 0 0;
+  padding: 0;
+  list-style: none;
+}
+
+.simulation li {
+  display: grid;
+  grid-template-columns: minmax(0, 11em) minmax(0, 1fr) 3.6em;
+  gap: 10px;
+  align-items: center;
+  padding: 4px 0;
+  font-size: 0.875rem;
+}
+
+.simulation .pair {
+  display: grid;
+  gap: 3px;
+}
+
+.simulation em {
+  font-style: normal;
+  text-align: right;
+  font-size: 0.8125rem;
+  line-height: 1.2;
+  font-variant-numeric: tabular-nums;
+}
+
+.bar.real i,
+.swatch.real {
+  background: var(--muted);
+  opacity: 0.45;
+}
+
+.pill.sim {
+  color: #6e56cf;
+  background: color-mix(in srgb, #6e56cf 14%, transparent);
+}
+
+.legend-row {
+  display: flex;
+  gap: 16px;
+  margin: 8px 0 0;
+  color: var(--muted);
+}
+
+.swatch {
+  display: inline-block;
+  width: 10px;
+  height: 6px;
+  margin-right: 4px;
+  border-radius: 3px;
+  background: var(--ink);
+  vertical-align: 1px;
+}
+
+.simulation .examples {
+  display: grid;
+  gap: 6px;
+  margin-top: 12px;
+}
+
+.simulation .examples li {
+  display: grid;
+  grid-template-columns: 1fr;
+  gap: 2px;
+  padding: 8px 10px;
+  border: 1px solid var(--line);
+  border-radius: 8px;
+}
+
+.rounds {
+  display: grid;
+  gap: 6px;
+  margin: 10px 0 4px;
+}
+
+.round {
+  display: grid;
+  grid-template-columns: 5.5em minmax(0, 1fr);
+  gap: 10px;
+  align-items: center;
+}
+
+.stack {
+  display: flex;
+  height: 14px;
+  border-radius: 7px;
+  overflow: hidden;
+  gap: 2px;
+  background: var(--soft-2);
+}
+
+.stack i {
+  display: block;
+  height: 100%;
+}
+
+.project-sim .facts {
+  margin-top: 12px;
+}
+
+.project-sim .examples {
+  display: grid;
+  gap: 6px;
+  margin: 10px 0 0;
+  padding: 0;
+  list-style: none;
+}
+
+.project-sim .examples li {
+  display: grid;
+  gap: 2px;
+  padding: 8px 10px;
+  border: 1px solid var(--line);
+  border-radius: 8px;
+}
+
+.sub {
+  margin: 14px 0 0;
+  font-weight: 600;
+}

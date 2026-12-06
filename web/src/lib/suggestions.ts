@@ -33,12 +33,49 @@ const SURVEY_TOPICS: Record<string, [string, string]> = {
   ],
 }
 
+export type ModelInfo = {
+  id: 'haiku' | 'subq' | 'velum'
+  name: string
+  use: string
+  status: string
+  active: boolean
+}
+
+const key = (name: string) => Boolean(process.env[name])
+
+function models(): ModelInfo[] {
+  return [
+    {
+      id: 'haiku',
+      name: 'Claude Haiku 5.5',
+      use: 'Chat: responde y llama a las herramientas en vivo',
+      status: key('ANTHROPIC_API_KEY') ? 'En uso' : 'Falta ANTHROPIC_API_KEY',
+      active: key('ANTHROPIC_API_KEY'),
+    },
+    {
+      id: 'subq',
+      name: 'SubQ Snap',
+      use: 'Agentes: eligen alternativa en encuestas y validación',
+      status: key('SUBQ_API_KEY') ? 'Conectado · simularPanel' : 'Falta SUBQ_API_KEY',
+      active: key('SUBQ_API_KEY'),
+    },
+    {
+      id: 'velum',
+      name: 'Velum',
+      use: 'Comparación en corridas chicas, una llamada a la vez',
+      status: key('VELUM_API_KEY') ? 'Conectado · simularPanel' : 'Falta VELUM_API_KEY',
+      active: key('VELUM_API_KEY'),
+    },
+  ]
+}
+
 export const getHome = createServerFn({ method: 'GET' }).handler(async () => {
   const always: Suggestion = {
     label: 'Qué datos hay cargados',
     prompt: '¿Qué datos hay cargados ahora?',
   }
-  if (!hasDatabase()) return { connected: false, tables: 0, surveys: [], suggestions: [always] }
+  if (!hasDatabase())
+    return { connected: false, tables: 0, surveys: [], suggestions: [always], models: models() }
   try {
     const [tables, surveys] = await Promise.all([listTables(), availableSurveys()])
     const names = new Set(tables.map((t) => t.name))
@@ -48,6 +85,20 @@ export const getHome = createServerFn({ method: 'GET' }).handler(async () => {
         label: 'Data centers en Quilicura',
         prompt:
           'Busca los data centers con RCA en Quilicura y muéstrame qué hay a 2 km del más reciente: colegios, salud, subestaciones y zonificación.',
+      })
+    }
+    if (names.has('casen_personas') && names.has('seia_proyectos')) {
+      suggestions.unshift({
+        label: '¿Qué pasa si se amplía el data center de Quilicura?',
+        prompt:
+          '¿Qué pasa si se amplía el data center PARAM de Quilicura? Simula cómo reaccionan los vecinos de Quilicura y cómo cambia su opinión al conversar entre ellos.',
+      })
+    }
+    if (names.has('cep_respuestas')) {
+      suggestions.push({
+        label: 'Agentes sintéticos: SubQ vs Velum',
+        prompt:
+          'Simula con agentes sintéticos la confianza en Carabineros de la CEP (confianza_6_h): 20 agentes con SubQ y 5 con Velum, y compáralos con lo que respondieron esas personas.',
       })
     }
     if (names.has('dga_acuiferos')) {
@@ -72,9 +123,9 @@ export const getHome = createServerFn({ method: 'GET' }).handler(async () => {
       const topic = SURVEY_TOPICS[survey]
       if (topic) suggestions.push({ label: topic[0], prompt: topic[1] })
     }
-    return { connected: true, tables: tables.length, surveys, suggestions }
+    return { connected: true, tables: tables.length, surveys, suggestions, models: models() }
   } catch (error) {
     console.error('getHome', error)
-    return { connected: false, tables: 0, surveys: [], suggestions: [always] }
+    return { connected: false, tables: 0, surveys: [], suggestions: [always], models: models() }
   }
 })
