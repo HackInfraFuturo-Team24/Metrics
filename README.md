@@ -15,7 +15,9 @@ For example, to explore a proposal for a new public park, a project team could s
 
 - [`datos/RESUMEN_DATOS.md`](datos/RESUMEN_DATOS.md) lists the datasets surveyed so far, including Chile's 2024 census, ELSOC, and CASEN, and notes which sources are still pending.
 - [`scripts/`](scripts/) holds one loader per source and [`sql/`](sql/) holds a copy of each migration already applied in Supabase. The loaded tables live in the `public` schema and are described in [Data in Supabase](#data-in-supabase).
-- The `agent-citizen/` stage and the end-to-end survey workflow are planned, not yet implemented in this repository.
+- The [aquifer loader](scripts/cargar_dga_acuiferos.mjs) and its [SQL migration](sql/001_dga_acuiferos.sql) populate `public.dga_acuiferos`, separate from the planned `data` schema.
+- [`datos/poc/`](datos/poc/README.md) is a standalone prototype of the survey workflow for Providencia. It uses 20 fictional profiles, not a census-calibrated panel, and can run with or without a local language model.
+- The general data pipeline, the census-calibrated `agent-citizen/` stage, and their integration into the end-to-end survey workflow are still planned.
 
 ## Data in Supabase
 
