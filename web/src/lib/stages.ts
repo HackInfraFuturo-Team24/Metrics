@@ -180,29 +180,53 @@ function skeleton(from: number, to: number) {
   }
   return out.join('')
 }
+// Workers stand on wooden planks at each floor, between the facade and the scaffold frame.
+const SCAFFOLD_Y = B.y + B.d + 0.4
+const PLANK_Y = B.y + B.d + 0.05
 function scaffold(floors: number) {
   const out: string[] = []
-  const yf = B.y + B.d + 0.3
+  for (let f = 1; f <= floors; f++)
+    out.push(
+      box({ x: B.x, y: PLANK_Y, w: B.w, d: 0.35, z: f * FLOOR - 0.6, h: 0.6 }, [
+        '#d6a36b',
+        '#b07d4a',
+        '#94673b',
+      ]),
+    )
   for (let i = 0; i <= 6; i++) {
     const x = B.x + (i * B.w) / 6
-    out.push(line(iso(x, yf), iso(x, yf, floors * FLOOR), '#f59e0b', 0.8))
+    out.push(line(iso(x, SCAFFOLD_Y), iso(x, SCAFFOLD_Y, floors * FLOOR + 3), '#f59e0b', 0.8))
   }
   for (let f = 0; f <= floors; f++)
-    out.push(line(iso(B.x, yf, f * FLOOR), iso(B.x + B.w, yf, f * FLOOR), '#f59e0b', 0.8))
+    out.push(
+      line(
+        iso(B.x, SCAFFOLD_Y, f * FLOOR + 3),
+        iso(B.x + B.w, SCAFFOLD_Y, f * FLOOR + 3),
+        '#f59e0b',
+        0.8,
+      ),
+    )
   return out.join('')
 }
+
+// The trolley rides the jib and the cable hangs from it: only the load moves down, the cable stretches with it.
 function crane(h: number, color = '#f2b705', still = false) {
   const bx = 6.8
   const by = 1.6
   const top = iso(bx + 0.17, by + 0.17, h)
-  const hook = iso(bx - 3.2, by + 0.17, h)
-  const load =
-    line(hook, [hook[0], hook[1] + 30], '#6b7280', 0.8) +
-    box({ x: bx - 3.45, y: by - 0.08, w: 0.5, d: 0.5, z: h - 33, h: 3 }, [
-      '#c08a5b',
-      '#a47148',
-      '#8c5f3c',
-    ])
+  const hook = iso(bx - 3.2, by + 0.17, h - 1.2)
+  const trolley = box({ x: bx - 3.38, y: by + 0.02, w: 0.36, d: 0.3, z: h - 1.4, h: 1.4 }, [
+    '#6b7280',
+    '#4b5563',
+    '#374151',
+  ])
+  const rope = `<line class="rope" x1="${f1(hook[0])}" y1="${f1(hook[1])}" x2="${f1(hook[0])}" y2="${f1(hook[1] + 30)}" stroke="#6b7280" stroke-width="0.8"/>`
+  const load = box({ x: bx - 3.45, y: by - 0.08, w: 0.5, d: 0.5, z: h - 34.2, h: 3 }, [
+    '#c08a5b',
+    '#a47148',
+    '#8c5f3c',
+  ])
+  const hanging = `${trolley}${rope}<g class="load">${load}</g>`
   return (
     box({ x: bx, y: by, w: 0.35, d: 0.35, h }, [color, '#d49e00', '#b98a00']) +
     line(top, iso(bx - 4.8, by + 0.17, h), color, 2.2) +
@@ -217,14 +241,7 @@ function crane(h: number, color = '#f2b705', still = false) {
       '#f59e0b',
       '#d97706',
     ]) +
-    (still
-      ? load
-      : moving(
-          [bx - 3.2, by + 0.17, h],
-          [bx - 1.2, by + 0.17, h],
-          `<g class="load">${load}</g>`,
-          9,
-        ))
+    (still ? hanging : moving([bx - 3.2, by + 0.17, h], [bx - 1.2, by + 0.17, h], hanging, 9))
   )
 }
 function fence(tape = false) {
@@ -298,19 +315,80 @@ function excavator(gx: number, gy: number) {
     '</g>'
   )
 }
+// The earth truck drives along the back street (gx) and the mixer along the side one (gy): each is drawn lengthwise
+// on its own street, with the cab at the front.
 function truck(load: 'tierra' | 'mixer') {
-  const [cx, cy] = iso(0.8, 0.35, 7.5)
+  if (load === 'tierra')
+    return (
+      wheels(1.6, 0.7, 'x') +
+      box({ x: 0, y: 0, w: 1.6, d: 0.7, h: 3 }, ['#9ca3af', '#4b5563', '#374151']) +
+      box({ x: 0.05, y: 0.05, w: 1.5, d: 0.6, z: 3, h: 3 }, ['#b08968', '#8d6e52', '#6f5640']) +
+      box({ x: -0.6, y: 0, w: 0.6, d: 0.7, h: 6 }, ['#fca5a5', '#ef4444', '#b91c1c'])
+    )
+  // The drum is a cylinder along the street, tilted up toward the back; a dashed spiral line on it scrolls to
+  // read as turning.
+  const front = iso(0.35, 0.35, 6.5)
+  const back = iso(0.35, 1.5, 9.5)
+  const dx = back[0] - front[0]
+  const dy = back[1] - front[1]
+  const len = Math.hypot(dx, dy)
+  const r = 5
+  const nx = (-dy / len) * r
+  const ny = (dx / len) * r
+  const angle = (Math.atan2(dy, dx) * 180) / Math.PI
+  const cap = (c: P, fill: string) =>
+    `<ellipse cx="${f1(c[0])}" cy="${f1(c[1])}" rx="${f1(r * 0.45)}" ry="${r}" transform="rotate(${f1(angle)} ${f1(c[0])} ${f1(c[1])})" fill="${fill}"/>`
   return (
-    box({ x: 0, y: 0, w: 1.6, d: 0.7, h: 3 }, ['#9ca3af', '#4b5563', '#374151']) +
-    box({ x: 1.6, y: 0, w: 0.6, d: 0.7, h: 6 }, ['#fca5a5', '#ef4444', '#b91c1c']) +
-    (load === 'mixer'
-      ? `<ellipse cx="${f1(cx)}" cy="${f1(cy)}" rx="13" ry="7" fill="#e5e7eb" stroke="#9ca3af" stroke-width="1.2"/><ellipse class="drum" cx="${f1(cx)}" cy="${f1(cy)}" rx="9" ry="4.5" fill="none" stroke="#f97316" stroke-width="2" stroke-dasharray="5 4"/>`
-      : box({ x: 0.05, y: 0.05, w: 1.5, d: 0.6, z: 3, h: 3 }, ['#b08968', '#8d6e52', '#6f5640']))
+    wheels(0.7, 1.6, 'y') +
+    box({ x: 0, y: -0.6, w: 0.7, d: 0.6, h: 6 }, ['#fca5a5', '#ef4444', '#b91c1c']) +
+    box({ x: 0.08, y: -0.58, w: 0.54, d: 0.04, z: 3.2, h: 2.2 }, [
+      '#bae6fd',
+      '#7dd3fc',
+      '#7dd3fc',
+    ]) +
+    box({ x: 0, y: 0, w: 0.7, d: 1.6, h: 3 }, ['#9ca3af', '#4b5563', '#374151']) +
+    cap(back, '#cbd5e1') +
+    poly(
+      [
+        [front[0] + nx, front[1] + ny],
+        [back[0] + nx, back[1] + ny],
+        [back[0] - nx, back[1] - ny],
+        [front[0] - nx, front[1] - ny],
+      ],
+      '#e5e7eb',
+      'stroke="#9ca3af" stroke-width="0.6"',
+    ) +
+    `<line class="drum" x1="${f1(front[0])}" y1="${f1(front[1])}" x2="${f1(back[0])}" y2="${f1(back[1])}" stroke="#f97316" stroke-width="${r * 1.6}" stroke-dasharray="2 4" stroke-opacity="0.85"/>` +
+    cap(front, '#f1f5f9')
   )
 }
+
+// Two dark wheels under each visible side, so a box reads as a vehicle.
+function wheels(w: number, d: number, axis: 'x' | 'y') {
+  const spots: [number, number][] =
+    axis === 'y'
+      ? [
+          [w, 0.25],
+          [w, d - 0.3],
+          [0, d - 0.3],
+        ]
+      : [
+          [0.3, d],
+          [w - 0.3, d],
+          [w - 0.3, 0],
+        ]
+  return spots
+    .map(([gx, gy]) => {
+      const [x, y] = iso(gx, gy, 0.6)
+      return `<ellipse cx="${f1(x)}" cy="${f1(y)}" rx="2.6" ry="2" fill="#1f2937"/>`
+    })
+    .join('')
+}
+
 const car = () =>
-  box({ x: 0, y: 0, w: 1.1, d: 0.55, h: 3 }, ['#93c5fd', '#2563eb', '#1d4ed8']) +
-  box({ x: 0.25, y: 0.05, w: 0.6, d: 0.45, z: 3, h: 2.2 }, ['#e0f2fe', '#bae6fd', '#7dd3fc'])
+  wheels(0.55, 1.1, 'y') +
+  box({ x: 0, y: 0, w: 0.55, d: 1.1, h: 3 }, ['#93c5fd', '#2563eb', '#1d4ed8']) +
+  box({ x: 0.05, y: 0.25, w: 0.45, d: 0.6, z: 3, h: 2.2 }, ['#e0f2fe', '#bae6fd', '#7dd3fc'])
 
 // Without the lot and its street, only the building and its crew: that is what stands on the map.
 export function stageArt(etapa: Etapa, { pisos = 10, suelo = true } = {}) {
@@ -358,15 +436,10 @@ export function stageArt(etapa: Etapa, { pisos = 10, suelo = true } = {}) {
         `<g class="rise">${box({ ...B, h: built * FLOOR }, CONCRETE)}${windows(built, false)}</g>` +
         skeleton(built, built + 3) +
         scaffold(built + 3) +
+        worker([B.x + 0.4, PLANK_Y + 0.2, 2 * FLOOR], [B.x + 3.4, PLANK_Y + 0.2, 2 * FLOOR], 7, 0) +
         worker(
-          [B.x + 0.4, B.y + B.d + 0.3, 2 * FLOOR],
-          [B.x + 3.4, B.y + B.d + 0.3, 2 * FLOOR],
-          7,
-          0,
-        ) +
-        worker(
-          [B.x + 3.2, B.y + B.d + 0.3, built * FLOOR],
-          [B.x + 0.6, B.y + B.d + 0.3, built * FLOOR],
+          [B.x + 3.2, PLANK_Y + 0.2, built * FLOOR],
+          [B.x + 0.6, PLANK_Y + 0.2, built * FLOOR],
           8,
           2,
           '#22c55e',

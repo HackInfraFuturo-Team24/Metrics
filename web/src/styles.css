@@ -4755,6 +4755,19 @@ fieldset.seg {
   animation: bld-lift 4.5s ease-in-out infinite alternate;
 }
 
+.bld-art .rope,
+.map-building .rope {
+  transform-box: fill-box;
+  transform-origin: 50% 0;
+  animation: bld-rope 4.5s ease-in-out infinite alternate;
+}
+
+@keyframes bld-rope {
+  to {
+    transform: scaleY(1.733);
+  }
+}
+
 @keyframes bld-lift {
   to {
     transform: translateY(22px);
