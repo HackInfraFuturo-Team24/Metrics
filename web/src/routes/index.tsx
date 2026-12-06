@@ -21,6 +21,7 @@ import { authClient } from '#/lib/auth-client'
 import type { ChatMessage } from '#/lib/chat-types'
 import { getViewer } from '#/lib/session'
 import { DEMOS } from '#/lib/demos'
+import { type Frame, replayFrames } from '#/lib/replay'
 import { getSharedChat } from '#/lib/share'
 import { getHome, type Suggestion } from '#/lib/suggestions'
 
@@ -74,25 +75,49 @@ function Home() {
   }
 
   const [opening, setOpening] = useState(false)
+  const [replaying, setReplaying] = useState(false)
+  const replay = useRef<{ timer: number; final: ChatMessage[] } | null>(null)
+  const finishReplay = () => {
+    if (!replay.current) return
+    window.clearTimeout(replay.current.timer)
+    setMessages(replay.current.final)
+    replay.current = null
+    setReplaying(false)
+  }
+  // A ready case plays back like a live run, without waiting for the agents: each frame is part of the saved answer.
+  const play = (frames: Frame[], final: ChatMessage[], at = 0) => {
+    if (at >= frames.length) {
+      replay.current = { timer: 0, final }
+      return finishReplay()
+    }
+    setMessages(frames[at].messages)
+    replay.current = {
+      timer: window.setTimeout(() => play(frames, final, at + 1), frames[at].wait),
+      final,
+    }
+  }
   const pick = (s: Suggestion) => {
     if (!s.demo) return send(s.prompt)
     setOpening(true)
     void getSharedChat({ data: { id: s.demo } })
       .then((raw) => {
         const saved = raw ? (JSON.parse(raw) as { messages: ChatMessage[] }) : null
-        if (saved?.messages.length) setMessages(saved.messages)
-        else send(s.prompt)
+        if (!saved?.messages.length) return send(s.prompt)
+        follow.current = true
+        setReplaying(true)
+        play(replayFrames(saved.messages), saved.messages)
       })
       .catch(() => send(s.prompt))
       .finally(() => setOpening(false))
   }
+  const live = busy || replaying
 
   const lastAssistant = messages.filter((m) => m.role === 'assistant').at(-1)
   const lastUser = messages.filter((m) => m.role === 'user').at(-1)
   const simulations = useMemo(() => simulationsIn(messages), [messages])
   const actions = {
     send: (text: string) => send(text),
-    busy,
+    busy: live,
     lastId: lastAssistant?.id ?? null,
     lastQuestion: lastUser?.parts.map((p) => (p.type === 'text' ? p.text : '')).join('') ?? '',
     simulations,
@@ -139,7 +164,7 @@ function Home() {
             </p>
             <Examples
               suggestions={[...DEMOS.filter((d) => d.demo), ...home.suggestions]}
-              disabled={busy || opening}
+              disabled={live || opening}
               onPick={pick}
             />
             <p className="status">
@@ -177,7 +202,7 @@ function Home() {
                 <Message
                   key={m.id}
                   message={m}
-                  streaming={busy && i === messages.length - 1}
+                  streaming={live && i === messages.length - 1}
                   onApprove={(args) =>
                     addToolApprovalResponse({ ...args, options: { body: { hitl } } })
                   }
@@ -193,7 +218,11 @@ function Home() {
           </main>
 
           <div className="composer">
-            <Composer busy={busy} onSend={send} onStop={() => void stop()} />
+            <Composer
+              busy={live}
+              onSend={send}
+              onStop={() => (replaying ? finishReplay() : void stop())}
+            />
             <p className="note">
               Los datos vienen de {home.source ?? 'la base de datos'}. Las respuestas del modelo
               pueden equivocarse; revisa la fuente.

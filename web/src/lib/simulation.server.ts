@@ -934,7 +934,7 @@ export async function* simulateProject(input: {
           id: a.id,
           x: Math.round(a.x!),
           y: Math.round(a.y!),
-          postura: a.historia[done] ?? null,
+          postura: (a.historia[done] ?? null) as string | null,
           explicado: a.razonamiento !== null,
         })),
       cambiaron: changed(agents),

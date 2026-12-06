@@ -5,6 +5,14 @@ import type { Suggestion } from './suggestions'
 export const DEMOS: Suggestion[] = [
   {
     category: 'listos',
+    label: 'Renovación del Barrio El Aguilucho, Providencia',
+    hint: 'Mantener 3 pisos o subir a 5: vecinos cerca contra el resto de la comuna · al instante',
+    prompt:
+      '¿Qué pasa con la renovación del Barrio El Aguilucho en Providencia (lat -33.4429, lon -70.5966)? Ficha del plano (Imagen Objetivo, Modificación N°7 al Plan Regulador): hoy el barrio tiene casas de 1 y 2 pisos y una altura máxima de 3 pisos en edificación continua. La alternativa de cambio sube la altura a 5 pisos en casi todo el barrio, con densidad de 195 a 260 viviendas por hectárea, lo que exige fusionar 3 o más predios por edificio. Simula con 150 agentes y 2 rondas cómo reaccionan los vecinos con estas alternativas exactas: Mantener la altura máxima permitida de 3 pisos, Aumentar la altura máxima permitida de 3 a 5 pisos. No busques ni uses resultados de votaciones o consultas reales sobre este barrio. Compara los que viven cerca con el resto de la comuna.',
+    demo: '66dc4810-9fc4-47cd-83e9-919c76aed3e4',
+  },
+  {
+    category: 'listos',
     label: 'Tres plazas para un sitio eriazo en Macul',
     hint: 'Ilustración de cada alternativa y cuál prefieren 150 vecinos · al instante',
     prompt:
