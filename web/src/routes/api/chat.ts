@@ -43,7 +43,8 @@ Responde en español de Chile, breve y exacto: la respuesta final tiene como má
 Referencia: el data center PARAM de Quilicura (RCA 2016) está en lat -33.3577, lon -70.6977.`
 
 const MAX_STEPS = 12
-const MAX_BODY_BYTES = 512_000
+// Every request resends the whole conversation: after one 60-agent simulation it already weighs ~234 KB, and attachments ride inline.
+const MAX_BODY_BYTES = 25_000_000
 
 const ATTACHABLE = /^(image\/(png|jpeg|webp|gif)|application\/pdf)$/
 const MAX_ATTACHMENT_CHARS = 15_000_000
