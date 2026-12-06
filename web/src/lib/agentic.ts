@@ -186,6 +186,26 @@ export function quickPanelRequested(messages: LooseMessage[]): boolean {
   })
 }
 
+const ASKED: Record<'simularProyecto' | 'validarConCasosReales', RegExp> = {
+  simularProyecto: /\bsimul/,
+  validarConCasosReales: /\bvalid/,
+}
+
+// A person who wrote «simula…» already approved the run; approval is for when the model decides to simulate on its own.
+export function userAskedFor(messages: LooseMessage[], tool: keyof typeof ASKED): boolean {
+  const last = messages.filter((m) => m.role === 'user').at(-1)
+  const text = (last?.parts ?? [])
+    .map((part) => {
+      const p = part as { type?: string; text?: string }
+      return p.type === 'text' ? (p.text ?? '') : ''
+    })
+    .join(' ')
+    .normalize('NFD')
+    .replace(/\p{M}/gu, '')
+    .toLowerCase()
+  return ASKED[tool].test(text)
+}
+
 export function formatUsd(usd: number): string {
   if (usd < 0.0001) return '<$0.0001'
   if (usd < 0.01) return `$${usd.toFixed(4)}`

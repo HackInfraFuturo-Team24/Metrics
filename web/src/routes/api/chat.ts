@@ -14,6 +14,7 @@ import {
   estimateHaikuCostUsd,
   QUICK_PANEL,
   quickPanelRequested,
+  userAskedFor,
   type RunTelemetry,
   type TraceSpan,
 } from '#/lib/agentic'
@@ -140,14 +141,19 @@ export const Route = createFileRoute('/api/chat')({
                         type: 'approved',
                         reason: `${QUICK_PANEL.approved}: ${QUICK_PANEL.agentes} agentes × ${QUICK_PANEL.rondas + 1} rondas en ${input.comuna}`,
                       }
+                    : userAskedFor(messages, 'simularProyecto')
+                      ? undefined
+                      : {
+                          type: 'user-approval',
+                          reason: `Simulación de ${input.agentes ?? 200} agentes × ${(input.rondas ?? 2) + 1} rondas en ${input.comuna}`,
+                        },
+                validarConCasosReales: (input) =>
+                  userAskedFor(messages, 'validarConCasosReales')
+                    ? undefined
                     : {
                         type: 'user-approval',
-                        reason: `Simulación de ${input.agentes ?? 200} agentes × ${(input.rondas ?? 2) + 1} rondas en ${input.comuna}`,
+                        reason: `Validación sobre 5 votaciones reales (${input.agentes ?? 100} agentes × ${(input.rondas ?? 2) + 1} rondas)`,
                       },
-                validarConCasosReales: (input) => ({
-                  type: 'user-approval',
-                  reason: `Validación sobre 5 votaciones reales (${input.agentes ?? 100} agentes × ${(input.rondas ?? 2) + 1} rondas)`,
-                }),
               }
             : undefined,
           providerOptions: {

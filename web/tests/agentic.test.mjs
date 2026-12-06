@@ -11,6 +11,7 @@ import {
   mulberry32,
   QUICK_PANEL,
   quickPanelRequested,
+  userAskedFor,
 } from '../src/lib/agentic.ts'
 import { project } from '../src/lib/flow.ts'
 
@@ -196,5 +197,34 @@ describe('quick panel choice', () => {
     assert.equal(quickPanelRequested([ask({ id: 'x', approved: true })]), false)
     const earlier = ask({ id: 'x', approved: false, reason: QUICK_PANEL.reason })
     assert.equal(quickPanelRequested([earlier, { id: 'u2', role: 'user', parts: [] }]), false)
+  })
+})
+
+const said = (...texts) =>
+  texts.map((text, i) => ({
+    id: `m${i}`,
+    role: i % 2 ? 'assistant' : 'user',
+    parts: [{ type: 'text', text }],
+  }))
+
+describe('asking for approval only when the model chose to simulate', () => {
+  it('skips approval when the person asked for a simulation', () => {
+    assert.equal(
+      userAskedFor(said('Simula qué pasa si el MUT suma 20 pisos'), 'simularProyecto'),
+      true,
+    )
+    assert.equal(userAskedFor(said('¿Puedes simularlo con 60 agentes?'), 'simularProyecto'), true)
+    assert.equal(
+      userAskedFor(said('Valida la simulación con casos reales'), 'validarConCasosReales'),
+      true,
+    )
+  })
+  it('asks when the person only asked what would happen', () => {
+    assert.equal(userAskedFor(said('¿Qué pasa si el MUT suma 20 pisos?'), 'simularProyecto'), false)
+    assert.equal(userAskedFor(said('¿Qué tan confiable es esto?'), 'validarConCasosReales'), false)
+  })
+  it('reads the latest question, not an earlier one', () => {
+    const turns = said('Simula el MUT con 20 pisos', 'Listo.', '¿Y si fueran 40 pisos?')
+    assert.equal(userAskedFor(turns, 'simularProyecto'), false)
   })
 })
