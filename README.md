@@ -14,8 +14,10 @@ For example, to explore a proposal for a new public park, a project team could s
 ## Repository status
 
 - [`datos/RESUMEN_DATOS.md`](datos/RESUMEN_DATOS.md) lists the datasets surveyed so far, including Chile's 2024 census, ELSOC, and CASEN, and notes which sources are still pending.
-- [`scripts/`](scripts/) holds one loader per source and [`sql/`](sql/) holds a copy of each migration already applied in Supabase. The loaded tables live in the `public` schema and are described in [Data in Supabase](#data-in-supabase).
-- The `agent-citizen/` stage and the end-to-end survey workflow are planned, not yet implemented in this repository.
+- [`scripts/`](scripts/) holds the loaders and [`sql/`](sql/) holds copies of the migrations applied in Supabase. See [Data in Supabase](#data-in-supabase) for the `public` tables and [Santiago pilot data](#santiago-pilot-data-supabase-croma) for the private `croma` schema.
+- The [aquifer loader](scripts/cargar_dga_acuiferos.mjs) and its [SQL migration](sql/001_dga_acuiferos.sql) populate `public.dga_acuiferos`, separate from the planned `data` schema.
+- The standalone Providencia survey prototype is not included in this branch. It uses 20 fictional profiles, not a census-calibrated panel, and can run with or without a local language model.
+- The general data pipeline, the census-calibrated `agent-citizen/` stage, and their integration into the end-to-end survey workflow are still planned.
 
 ## Data in Supabase
 
@@ -94,6 +96,23 @@ where extensions.st_dwithin(c.geom::extensions.geography, p.g, 1000);
 - Only the RM and the useful variables are uploaded; large files (CASEN is 1.6 GB, ENUSC 276 MB) are read locally and never stored whole. The database used about 155 MB of 500 MB on 2026-12-06 (all tables, including teammates' census and croma tables).
 - `scripts/lib/comun.mjs` (batch upserts, ArcGIS paging, CSV/XLSX/ZIP readers, `registro_cargas` checks), `scripts/lib/stata.mjs` (Stata `.dta` reader that can read selected columns and filter rows) and `scripts/lib/rds.mjs` (R `.rds` reader with lazy columns and haven labels) have no dependencies; Node 20 or later is enough.
 - Not loaded: the Encuesta de Calidad de Vida Urbana 2015/2018 (MINVU). The only server that hosted its files (calidaddevida.colabora.minvu.cl) no longer exists and no mirror was found.
+
+## Santiago pilot data (Supabase: `croma`)
+
+These tables contain public-source data selected for the Providencia pilot. `croma` is a private PostgreSQL schema, not exposed through the project's public API. The sources were downloaded directly from their publishers, not through the Croma API, because `CROMA_API_KEY` was unavailable during the import.
+
+| Table | Contents |
+| --- | --- |
+| `croma.fuentes` | Eight source files with publisher, title, original URL and SHA-256 checksum. |
+| `croma.evidencia` | Summaries of issues raised in Providencia's Plan Regulador consultation (Modification 8), citizen appeals about Metro Line 7 and the committee's decision, and CEDEUS survey findings on mobility and public space. Each entry points to the source page; no personal identifiers or raw submissions are stored. |
+| `croma.indicadores` | Published consultation and appeal counts, CEDEUS Santiago 2024 modal split and selected opinion data, and CASEN 2024 regional averages for monthly household income, subsidies and poverty rates. Includes territory, year, unit and source page. |
+| `croma.pobreza_comunal` | 2024 estimates of income poverty and multidimensional poverty for all 52 municipalities in the Metropolitan Region, with uncertainty bounds and estimation method. The rates are proportions from 0 to 1, not household income estimates. |
+| `croma.red_paradas`, `croma.red_recorridos` | Bus stops within 500 m straight-line distance of stop `PC463` (Rancagua / Avenida Salvador) and routes that serve them; includes coordinates and GTFS accessibility codes. No Metro station appears within this cut. |
+| `croma.red_servicios`, `croma.red_horarios` | Service calendars, exceptions and scheduled trip templates with frequencies. DTPM snapshot `V168.20261003`, valid October 3–December 31, 2026; not live arrivals. |
+
+The consultation and appeal counts are not representative samples of residents. The CEDEUS survey and regional CASEN figures should not be treated as estimates for individual neighborhoods. No CASEN or CEDEUS microdata is included.
+
+To reproduce the import, run `python3 scripts/cargar_croma.py` from the repository root with Python 3.10+, `psql`, `pdftotext` and the PostgreSQL settings in `.env` used by `connect-db.sh`. The script applies [`sql/002_croma.sql`](sql/002_croma.sql), upserts the data, and reads it back for verification. Use `--dry-run` to download and parse without writing to Supabase, and `--download-dir /path/to/files` to retain the source files locally.
 
 ## Interpreting results
 
