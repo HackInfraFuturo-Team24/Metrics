@@ -1,1 +1,13 @@
+# Secretos
 .env
+.env.*
+!.env.example
+
+# Python / Node
+__pycache__/
+.venv/
+node_modules/
+
+# Datos descargados
+data/raw/
+.DS_Store
