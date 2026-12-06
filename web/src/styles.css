@@ -4,6 +4,8 @@
 :root {
   color-scheme: light;
   --header-height: 53px;
+  --ink-2: #262626;
+  --ease-out: cubic-bezier(0.23, 1, 0.32, 1);
   --bg: #fff;
   --ink: #0a0a0a;
   --muted: #737373;
@@ -230,6 +232,12 @@ code {
   gap: 12px;
 }
 
+.text {
+  color: var(--ink-2);
+  font-size: 0.9375rem;
+  line-height: 1.65;
+}
+
 .text > :first-child {
   margin-top: 0;
 }
@@ -241,7 +249,7 @@ code {
 .text p,
 .text ul,
 .text ol {
-  margin: 0 0 10px;
+  margin: 0 0 14px;
 }
 
 .text ul,
@@ -250,11 +258,47 @@ code {
 }
 
 .text li + li {
-  margin-top: 4px;
+  margin-top: 10px;
+}
+
+.text li::marker {
+  color: var(--muted);
 }
 
 .text strong {
+  color: var(--ink);
   font-weight: 600;
+}
+
+/* The answer opens with its conclusion: one size up so it reads first. */
+.assistant > .text:first-of-type > p:first-child {
+  color: var(--ink);
+  font-size: 1rem;
+}
+
+.figure {
+  padding: 0 3px;
+  border-radius: 4px;
+  background: color-mix(in srgb, var(--warning) 18%, transparent);
+  color: var(--ink);
+  font-weight: 600;
+  font-variant-numeric: tabular-nums;
+  box-decoration-break: clone;
+  -webkit-box-decoration-break: clone;
+}
+
+.glyph {
+  flex: none;
+  fill: none;
+  stroke: currentColor;
+  stroke-width: 1.75;
+  stroke-linecap: round;
+  stroke-linejoin: round;
+}
+
+.brand-icon {
+  flex: none;
+  fill: currentColor;
 }
 
 .text a {
@@ -404,9 +448,32 @@ code {
 }
 
 .trail-step-title {
+  display: flex;
   grid-column: 2;
+  align-items: center;
+  gap: 8px;
+  min-width: 0;
   line-height: 20px;
   color: var(--ink);
+}
+
+.trail-step-title .glyph {
+  color: var(--muted);
+}
+
+.trail-step-text {
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.trail-step-title .inspector-link {
+  flex: none;
+  margin: 0 0 0 auto;
+  padding: 1px 10px;
+  font-size: 0.75rem;
+  color: var(--muted);
 }
 
 .trail-step-body {
@@ -422,9 +489,23 @@ code {
 }
 
 .trail-thought {
+  display: -webkit-box;
   margin: 4px 0 0;
+  padding: 0;
+  overflow: hidden;
+  border: 0;
+  background: none;
   color: var(--muted);
+  font: inherit;
+  text-align: left;
   white-space: pre-wrap;
+  cursor: pointer;
+  -webkit-box-orient: vertical;
+  -webkit-line-clamp: 2;
+}
+
+.trail-thought[data-open] {
+  -webkit-line-clamp: unset;
 }
 
 .trail-error {
@@ -736,6 +817,161 @@ code {
   color: #8a4b00;
 }
 
+.inspector-link {
+  display: inline-flex;
+  min-width: 0;
+  align-items: center;
+  gap: 8px;
+  max-width: 100%;
+  margin: 6px 6px 0 0;
+  padding: 6px 12px;
+  border: 1px solid var(--line);
+  border-radius: 999px;
+  background: var(--bg);
+  color: inherit;
+  font: inherit;
+  font-size: 0.8125rem;
+  text-align: left;
+  cursor: pointer;
+}
+
+.inspector-link[aria-pressed='true'] {
+  border-color: var(--ink);
+}
+
+.chip-title {
+  flex: 0 1 auto;
+  overflow: hidden;
+  font-weight: 600;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.chip-summary {
+  flex: 1 1 0;
+}
+
+.chip-summary {
+  overflow: hidden;
+  color: var(--muted);
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+@media (hover: hover) and (pointer: fine) {
+  .inspector-link:hover {
+    border-color: var(--muted);
+  }
+}
+
+.inspector-links {
+  display: flex;
+  flex-wrap: wrap;
+  margin-top: 4px;
+}
+
+.ring-after {
+  display: grid;
+  gap: 2px;
+  margin-top: 2px;
+}
+
+.ring-after .stack {
+  height: 5px;
+  opacity: 0.75;
+}
+
+.method p {
+  margin: 0 0 8px;
+}
+
+.inspector {
+  position: fixed;
+  z-index: 30;
+  display: flex;
+  flex-direction: column;
+  border: 1px solid var(--line);
+  background: var(--bg);
+  box-shadow: 0 12px 40px rgb(0 0 0 / 0.12);
+}
+
+.inspector-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  padding: 12px 12px 12px 16px;
+  border-bottom: 1px solid var(--line);
+}
+
+.inspector-close {
+  display: inline-grid;
+  place-items: center;
+  width: 32px;
+  height: 32px;
+  margin: 0;
+  padding: 0;
+  border: 0;
+  border-radius: 8px;
+  background: none;
+  color: inherit;
+  cursor: pointer;
+}
+
+.inspector-close svg {
+  width: 16px;
+  height: 16px;
+  fill: none;
+  stroke: currentColor;
+  stroke-width: 2;
+  stroke-linecap: round;
+}
+
+.inspector-body {
+  overflow-y: auto;
+  overscroll-behavior: contain;
+  padding: 14px 16px 20px;
+}
+
+.inspector-backdrop {
+  position: fixed;
+  z-index: 29;
+  inset: 0;
+  border: 0;
+  background: rgb(0 0 0 / 0.25);
+}
+
+@media (min-width: 1180px) {
+  .inspector {
+    top: calc(var(--header-height) + 16px);
+    right: 16px;
+    bottom: 16px;
+    width: min(420px, 32vw);
+    border-radius: 14px;
+  }
+
+  .inspector-backdrop {
+    display: none;
+  }
+
+  .with-inspector .chat,
+  .with-inspector .composer form,
+  .with-inspector .hero {
+    margin-left: max(16px, calc(50vw - 23.75rem - 230px));
+    margin-right: auto;
+  }
+}
+
+@media (max-width: 1179px) {
+  .inspector {
+    right: 0;
+    bottom: 0;
+    left: 0;
+    max-height: 75dvh;
+    border-radius: 16px 16px 0 0;
+  }
+}
+
 .tool-body.error {
   margin: 0;
   color: var(--negative);
@@ -1025,15 +1261,9 @@ code {
   font-weight: 500;
 }
 
-/* Stick to the bottom while streaming, without JS: only this 1px node can anchor scrolling. When the reader is at
-   the bottom it stays in view and the page follows new content; once they scroll up it leaves view and nothing moves. */
+/* The stream is followed in JS (routes/index.tsx); browser scroll anchoring would fight it. */
 body * {
   overflow-anchor: none;
-}
-
-.scroll-anchor {
-  overflow-anchor: auto;
-  height: 1px;
 }
 
 .viewer {
@@ -1102,6 +1332,11 @@ body * {
   border: 1px solid var(--line);
   border-radius: 12px;
   background: var(--bg);
+}
+
+.models .brand-icon {
+  fill: var(--brand);
+  stroke: none;
 }
 
 .models svg {
@@ -1261,4 +1496,107 @@ body * {
 .sub {
   margin: 14px 0 0;
   font-weight: 600;
+}
+
+.agent-backing {
+  margin: 8px 0;
+  padding: 8px 10px;
+  border-left: 3px solid var(--ink);
+  background: var(--soft);
+  border-radius: 6px;
+}
+
+.agent-backing p {
+  margin: 0 0 4px;
+}
+
+.agent-backing ul {
+  margin: 0;
+  padding-left: 16px;
+}
+
+.stack-strip {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: center;
+  gap: 6px 16px;
+  max-width: 47.5rem;
+  margin: 14px auto 0;
+  padding: 0;
+  color: var(--muted);
+  font-size: 0.75rem;
+  list-style: none;
+}
+
+.stack-strip li {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+}
+
+.stack-strip .brand-icon {
+  transition: fill 150ms ease;
+}
+
+@media (hover: hover) and (pointer: fine) {
+  .stack-strip li:hover .brand-icon {
+    fill: var(--brand);
+  }
+}
+
+.chip-more {
+  border-style: dashed;
+  color: var(--muted);
+}
+
+/* Press feedback: the interface confirms it heard the click. */
+.chip,
+.inspector-link,
+.agent-row,
+.composer button {
+  transition:
+    transform 160ms var(--ease-out),
+    border-color 150ms ease;
+}
+
+.chip:active:not(:disabled),
+.inspector-link:active,
+.agent-row:active,
+.composer button:active:not(:disabled) {
+  transform: scale(0.97);
+}
+
+.inspector {
+  transition:
+    opacity 200ms ease-out,
+    transform 240ms var(--ease-out);
+
+  @starting-style {
+    opacity: 0;
+    transform: translateX(12px);
+  }
+}
+
+@media (max-width: 1179px) {
+  .inspector {
+    @starting-style {
+      opacity: 0;
+      transform: translateY(24px);
+    }
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .inspector {
+    @starting-style {
+      transform: none;
+    }
+  }
+
+  .chip:active:not(:disabled),
+  .inspector-link:active,
+  .agent-row:active,
+  .composer button:active:not(:disabled) {
+    transform: none;
+  }
 }

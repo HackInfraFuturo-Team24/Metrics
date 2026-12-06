@@ -1,4 +1,6 @@
+import { useState } from 'react'
 import { Collapsible, CollapsiblePanel, CollapsibleTrigger } from '@ui-sdk/react/collapsible'
+import { InspectorButton } from './inspector'
 import {
   Timeline,
   TimelineConnector,
@@ -7,7 +9,8 @@ import {
   TimelineMarker,
   TimelineTitle,
 } from '@ui-sdk/react/timeline'
-import type { Flow, FlowStep } from '#/lib/flow'
+import { type Flow, type FlowStep, toolName } from '#/lib/flow'
+import { Icon, TOOL_GLYPHS } from './icons'
 import { ToolView } from './tools/tool-view'
 
 const seconds = (ms: number) =>
@@ -21,17 +24,41 @@ function Mark({ state }: { state: FlowStep['state'] }) {
   return <span className="trail-mark done" aria-label="Listo" />
 }
 
-function StepDetail({ step }: { step: FlowStep }) {
-  if (step.kind === 'think') return step.text ? <p className="trail-thought">{step.text}</p> : null
-  if (step.error) return <p className="trail-error">{step.error}</p>
-  if (step.part.state !== 'output-available') return null
+// The model's thinking can run long (and comes in English): two lines by default, the rest on demand.
+function Thought({ text }: { text: string }) {
+  const [open, setOpen] = useState(false)
   return (
-    <Collapsible className="trail-detail">
-      <CollapsibleTrigger className="trail-detail-trigger">Ver resultado</CollapsibleTrigger>
-      <CollapsiblePanel>
-        <ToolView part={step.part} />
-      </CollapsiblePanel>
-    </Collapsible>
+    <button
+      type="button"
+      className="trail-thought"
+      data-open={open || undefined}
+      aria-expanded={open}
+      onClick={() => setOpen((v) => !v)}
+    >
+      {text}
+    </button>
+  )
+}
+
+function StepDetail({ step }: { step: FlowStep }) {
+  if (step.kind === 'think') return step.text ? <Thought text={step.text} /> : null
+  if (step.error) return <p className="trail-error">{step.error}</p>
+  return null
+}
+
+function StepTitle({ step }: { step: FlowStep }) {
+  const glyph = step.kind === 'think' ? 'spark' : (TOOL_GLYPHS[toolName(step.part)] ?? 'layers')
+  const part = step.kind === 'tool' && step.part.state === 'output-available' ? step.part : null
+  return (
+    <>
+      <Icon name={glyph} />
+      <span className="trail-step-text">{step.title}</span>
+      {part && !(step.kind === 'tool' && step.error) && (
+        <InspectorButton itemKey={step.id} title={step.title} content={<ToolView part={part} />}>
+          Ver
+        </InspectorButton>
+      )}
+    </>
   )
 }
 
@@ -44,7 +71,7 @@ export function AgentTrail({ flow, running, ms }: { flow: Flow; running: boolean
   return (
     <Collapsible className="trail" data-running={running || undefined}>
       <CollapsibleTrigger className="trail-trigger">
-        <Mark state={running ? 'running' : failed ? 'failed' : 'done'} />
+        <Mark state={running ? 'running' : failed === flow.steps.length ? 'failed' : 'done'} />
         <span className="trail-label">{label}</span>
       </CollapsibleTrigger>
       <CollapsiblePanel>
@@ -60,7 +87,9 @@ export function AgentTrail({ flow, running, ms }: { flow: Flow; running: boolean
                 <Mark state={step.state} />
               </TimelineMarker>
               <TimelineConnector className="trail-step-line" />
-              <TimelineTitle className="trail-step-title">{step.title}</TimelineTitle>
+              <TimelineTitle className="trail-step-title">
+                <StepTitle step={step} />
+              </TimelineTitle>
               <TimelineDescription className="trail-step-body">
                 <StepDetail step={step} />
               </TimelineDescription>

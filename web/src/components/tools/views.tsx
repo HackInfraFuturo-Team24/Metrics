@@ -1,5 +1,5 @@
-import { useState } from 'react'
 import type { ToolOutput } from '#/lib/chat-types'
+import { InspectorButton, useInspector } from '../inspector'
 
 const number = new Intl.NumberFormat('es-CL')
 const percent = new Intl.NumberFormat('es-CL', { style: 'percent', maximumFractionDigits: 1 })
@@ -293,6 +293,7 @@ const STANCE_COLORS: Record<string, string> = {
   'Le da lo mismo': '#d4d4d8',
   Rechaza: 'color-mix(in srgb, var(--negative) 60%, white)',
   'Rechaza mucho': 'var(--negative)',
+  'Sin respaldo': '#a1a1aa',
 }
 
 type Simulation = Extract<ToolOutput<'simularProyecto'>, { error: null }>
@@ -302,6 +303,12 @@ const colorFor = (option: string | null, options: string[]) =>
   !option
     ? '#a1a1aa'
     : (STANCE_COLORS[option] ?? PALETTE[Math.max(options.indexOf(option), 0) % PALETTE.length])
+
+// Bars and legend hatch «Sin respaldo» so it never reads as one more grey stance; map dots need a solid fill.
+const paint = (option: string, options: string[]) =>
+  option === 'Sin respaldo'
+    ? 'repeating-linear-gradient(135deg, #a1a1aa 0 2px, #f4f4f5 2px 5px)'
+    : colorFor(option, options)
 
 function StanceBar({
   distribucion,
@@ -320,7 +327,7 @@ function StanceBar({
             title={`${stance} ${percent.format(distribucion[stance])}`}
             style={{
               width: `${distribucion[stance] * 100}%`,
-              background: colorFor(stance, options),
+              background: paint(stance, options),
             }}
           />
         ) : null,
@@ -421,9 +428,6 @@ function ProjectMap({
   )
 }
 
-const rejection = (d?: Record<string, number>) =>
-  d ? (d['Rechaza'] ?? 0) + (d['Rechaza mucho'] ?? 0) : null
-
 const topOption = (d: Record<string, number> | undefined) =>
   d
     ? Object.entries(d).reduce<[string, number] | undefined>(
@@ -438,7 +442,7 @@ function Progress({ output }: { output: Simulation }) {
       ? 'Panel armado. Preguntando la postura inicial…'
       : output.fase === 'rondas'
         ? output.explicando
-          ? 'Postura inicial lista. Los agentes de muestra están explicando sus razones…'
+          ? `Cada agente busca respaldo en lo que respondió su persona parecida: ${output.razonados ?? 0} de ${output.agentes} revisados…`
           : `Ronda ${output.ronda} de ${output.rondasTotal} lista. Conversando…`
         : null
   if (!label) return null
@@ -446,21 +450,49 @@ function Progress({ output }: { output: Simulation }) {
     <output className="sim-progress">
       <span className="spinner" aria-hidden="true" />
       <span className="small">{label}</span>
-      <progress max={output.rondasTotal + 1} value={output.ronda + 1} />
+      {output.explicando ? (
+        <progress max={output.agentes} value={output.razonados ?? 0} />
+      ) : (
+        <progress max={output.rondasTotal + 1} value={output.ronda + 1} />
+      )}
     </output>
   )
 }
 
 type Explained = Simulation['explicados'][number]
 
+// The stance that counts in the bars: one that failed the filter counts as «Sin respaldo».
+const counted = (e: Explained) => (e.razonamiento.rechazo ? 'Sin respaldo' : e.razonamiento.postura)
+
 function AgentCard({ agent, options }: { agent: Explained; options: string[] }) {
-  const initial = agent.pasos[0]?.postura
+  const initial = agent.subq
   return (
     <div className="agent-card">
       <p className="small">
         <b>{agent.perfil}</b> · {agent.grupo}
       </p>
       <p className="muted small">{agent.ubicacion}</p>
+      {(agent.respaldo ?? []).length > 0 && (
+        <div className="agent-backing small">
+          <p className="muted">Respaldo: lo que respondió su persona parecida</p>
+          <ul>
+            {agent.respaldo.map((v) => (
+              <li key={v.encuesta + v.pregunta}>
+                <span className="muted">
+                  {v.encuesta} · {v.pregunta}
+                </span>{' '}
+                → <b>{v.respuesta}</b>
+              </li>
+            ))}
+          </ul>
+        </div>
+      )}
+      {agent.valores.length > 0 && (
+        <p className="muted small">
+          Todas las respuestas de su persona parecida (otra persona real, de su comuna, sexo, edad y
+          transporte):
+        </p>
+      )}
       {agent.valores.length > 0 && (
         <ul className="agent-values small">
           {agent.valores.map((v) => (
@@ -475,23 +507,52 @@ function AgentCard({ agent, options }: { agent: Explained; options: string[] }) 
       )}
       <p className="small">
         <span className="pill">Haiku</span>{' '}
-        <b style={{ color: colorFor(agent.razonamiento.postura, options) }}>●</b>{' '}
-        {agent.razonamiento.postura}
+        <b style={{ color: colorFor(counted(agent), options) }}>●</b> {counted(agent)}
+        {agent.razonamiento.rechazo && (
+          <span className="muted"> · había dicho «{agent.razonamiento.postura}»</span>
+        )}
         {initial && (
           <span className="muted">
             {' '}
-            · SubQ al inicio: {initial}
-            {agent.pasos.length > 1 ? `, al final: ${agent.pasos.at(-1)?.postura}` : ''}
+            · SubQ había dicho: {initial}
+            {agent.pasos.length > 1 ? ` · tras conversar: ${agent.pasos.at(-1)?.postura}` : ''}
           </span>
         )}
       </p>
+      {agent.razonamiento.motivo && (
+        <p className="small">
+          <span className="muted">Motivo concreto:</span> {agent.razonamiento.motivo}
+          {agent.razonamiento.efecto && (
+            <span className="muted">
+              {' '}
+              · le{' '}
+              {agent.razonamiento.efecto === 'no afecta'
+                ? 'da lo mismo: no le afecta'
+                : agent.razonamiento.efecto}
+            </span>
+          )}
+        </p>
+      )}
+      {agent.razonamiento.rechazo ? (
+        <p className="muted small">
+          No pasó el filtro tras {agent.razonamiento.intentos} intentos:{' '}
+          {agent.razonamiento.rechazo}
+          {agent.razonamiento.detalle ? ` (${agent.razonamiento.detalle})` : ''}. No se cuenta en
+          ninguna alternativa.
+        </p>
+      ) : (
+        agent.razonamiento.intentos > 1 && (
+          <p className="muted small">Pasó el filtro al intento {agent.razonamiento.intentos}.</p>
+        )
+      )}
       <ul className="agent-reasons small">
         {agent.razonamiento.razones.map((r) => (
           <li key={r}>{r}</li>
         ))}
       </ul>
-      {agent.razonamiento.datos_usados.length > 0 && (
-        <p className="muted small">Usó: {agent.razonamiento.datos_usados.join(' · ')}</p>
+      {/* Results saved before the fact list existed have no hechos. */}
+      {(agent.razonamiento.hechos ?? []).length > 0 && (
+        <p className="muted small">Se basa en: {agent.razonamiento.hechos.join(' · ')}</p>
       )}
       <p className="muted small">Cambiaría si: {agent.razonamiento.cambiaria_si}</p>
       {agent.pasos.length > 1 && (
@@ -567,60 +628,196 @@ function CalibrationTable({ rows }: { rows: Simulation['calibracion'] }) {
   )
 }
 
+const lead = (d?: Record<string, number>) => {
+  const top = topOption(d)
+  return top ? `«${top[0]}» ${percent.format(top[1])}` : ''
+}
+
+function ExplainedList({ output }: { output: Simulation }) {
+  const { open } = useInspector()
+  return (
+    <>
+      {output.coherencia !== null && (
+        <p className="muted small">
+          Los agentes de esta lista deciden y explican con Haiku. En la muestra, Haiku y SubQ
+          coincidieron en la postura inicial en {percent.format(output.coherencia)} de los casos.
+        </p>
+      )}
+      {output.filtro && (
+        <p className="muted small">
+          Filtro de respaldo y sentido común: {output.filtro.aprobadas} razones pasaron al primer
+          intento, {output.filtro.corregidas} tras corregirse y{' '}
+          {output.filtro.rechazadas.reduce((n, r) => n + r.agentes, 0)} quedaron «Sin respaldo»
+          {output.filtro.rechazadas.length > 0 &&
+            ` (${output.filtro.rechazadas
+              .slice(0, 4)
+              .map((r) => `${r.agentes}: ${r.motivo}`)
+              .join('; ')})`}
+          .
+        </p>
+      )}
+      {(output.contraste_subq ?? []).length > 0 && (
+        <ul className="muted small">
+          {output.contraste_subq.map((c) => (
+            <li key={c.postura}>
+              SubQ puso a {c.subq} de esta muestra en «{c.postura}»; al dar razones,{' '}
+              {c.sostuvieron === 0
+                ? 'ninguno la sostuvo'
+                : `${c.sostuvieron} la ${c.sostuvieron === 1 ? 'sostuvo' : 'sostuvieron'}`}
+              .
+            </li>
+          ))}
+        </ul>
+      )}
+      <ul className="examples">
+        {output.explicados.map((e) => (
+          <li key={e.id}>
+            <button
+              type="button"
+              className="agent-row"
+              onClick={() =>
+                open({
+                  key: `agent-${e.id}`,
+                  title: `${e.perfil} · ${e.grupo}`,
+                  content: <AgentCard agent={e} options={output.opciones} />,
+                })
+              }
+            >
+              <span className="muted small">
+                {e.grupo} · {e.perfil}
+              </span>
+              <span className="small">
+                <b style={{ color: colorFor(counted(e), output.opciones) }}>●</b> {counted(e)}:{' '}
+                {e.razonamiento.razones[0]}
+              </span>
+            </button>
+          </li>
+        ))}
+      </ul>
+    </>
+  )
+}
+
+function Precedents({ referencias }: { referencias: Simulation['referencias'] }) {
+  return (
+    <>
+      <p className="muted small">
+        Casos reales cercanos, solo como contexto: no entran a la simulación.
+      </p>
+      <ul className="examples">
+        {referencias.map((r) => (
+          <li key={r.caso}>
+            <span className="small">
+              <b>{percent.format((r.pct_rechazo ?? 0) / 100)}</b> rechazo · {r.caso}
+            </span>
+            <span className="muted small">
+              {[
+                r.comuna,
+                r.anio,
+                r.km !== null ? `a ${String(r.km).replace('.', ',')} km` : null,
+                r.que_afecta,
+              ]
+                .filter(Boolean)
+                .join(' · ')}
+            </span>
+            {r.argumentos_contra?.length ? (
+              <span className="muted small">
+                En contra: {r.argumentos_contra.slice(0, 3).join('; ')}
+              </span>
+            ) : null}
+          </li>
+        ))}
+      </ul>
+    </>
+  )
+}
+
+const questions = (output: Simulation) => [
+  ...new Set(
+    output.explicados.flatMap((e) => e.valores.map((v) => `${v.encuesta} · ${v.pregunta}`)),
+  ),
+]
+
+function Method({ output }: { output: Simulation }) {
+  return (
+    <div className="small method">
+      <p>
+        <b>Pregunta a los agentes:</b> {output.pregunta}
+      </p>
+      <p>
+        <b>Qué vio cada agente:</b> {output.contexto}
+      </p>
+      <p>
+        Vivienda, tenencia, transporte y estación de Metro más cercana salen del censo 2024 por
+        manzana; edad, educación, trabajo e ingreso, de una persona de la CASEN 2024 de la misma
+        comuna. Cada agente hereda además las respuestas de una persona real parecida en cada
+        encuesta ({output.agentes_con_valores} de {output.agentes} agentes las recibieron).
+      </p>
+      {questions(output).length > 0 && (
+        <>
+          <p>
+            <b>Preguntas de encuesta usadas</b>
+            {output.valores_sugeridos
+              ? ` (${output.valores_sugeridos} elegidas por la simulación al revisar el catálogo completo)`
+              : ''}
+            :
+          </p>
+          <ul>
+            {questions(output).map((q) => (
+              <li key={q}>{q}</li>
+            ))}
+          </ul>
+        </>
+      )}
+      <p>
+        Cada agente decide con Haiku y su postura cuenta solo si cita una respuesta real de su
+        persona parecida y pasa el filtro de sentido común; si no, queda «Sin respaldo». SubQ da una
+        postura independiente para comparar. En la conversación, cada agente escucha a cuatro
+        vecinos de su anillo y solo cambia si el cambio sigue calzando con cómo le afecta.
+      </p>
+      {output.fallas > 0 && <p>Llamadas fallidas: {output.fallas}.</p>}
+    </div>
+  )
+}
+
 export function ProjectSimulationView({ output }: { output: ToolOutput<'simularProyecto'> }) {
-  const [selected, setSelected] = useState<number | null>(null)
+  const { open } = useInspector()
   if (output.error !== null) return <p className="muted">{output.error}</p>
-  const { rondas, grupos, puntos, explicados, referencias, opciones } = output
-  const stances = opciones.includes('Rechaza mucho')
-  const final = rondas[rondas.length - 1]?.distribucion
+  const { grupos, puntos, explicados, referencias, opciones } = output
   const done = output.fase === 'lista'
-  const chosen = explicados.find((e) => e.id === selected) ?? null
-  const ringSummary = (
-    first?: Record<string, number>,
-    last?: Record<string, number>,
-    many = false,
-  ) => {
-    if (!last) return ''
-    if (stances)
-      return ` · rechazo ${percent.format(rejection(first)!)}${many ? ` → ${percent.format(rejection(last)!)}` : ''}`
-    const top = topOption(last)
-    return top ? ` · «${top[0]}» ${percent.format(top[1])}` : ''
+  const conversed = output.rondasTotal > 0 && output.ronda > 0
+  const openAgent = (id: number) => {
+    const agent = explicados.find((e) => e.id === id)
+    if (agent)
+      open({
+        key: `agent-${id}`,
+        title: `${agent.perfil} · ${agent.grupo}`,
+        content: <AgentCard agent={agent} options={opciones} />,
+      })
   }
   return (
     <div className="project-sim">
       <p className="lede">
         <span className="pill sim">Simulación</span> {output.agentes} agentes ·{' '}
-        {output.espacial
-          ? `por distancia al proyecto, ${output.comuna}`
-          : `vecinos de ${output.comuna}`}{' '}
-        · {output.rondasTotal} rondas de conversación · SubQ Snap 1.3
+        {output.espacial ? `por distancia, ${output.comuna}` : `vecinos de ${output.comuna}`} · SubQ
+        Snap 1.3
       </p>
-      {!stances && <p className="muted small">Pregunta: {output.pregunta}</p>}
-      {output.valores.length > 0 &&
-        (output.agentes_con_valores > 0 ? (
-          <p className="muted small">
-            {output.agentes_con_valores} de {output.agentes} agentes heredaron respuestas reales de{' '}
-            {[...new Set(output.valores.map((v) => v.encuesta))].join(', ')} (
-            {output.valores.length} preguntas)
-          </p>
-        ) : (
-          <p className="tool-body error small">
-            El cruce con encuestas falló
-            {output.error_cruce ? ` (${output.error_cruce})` : ''}: los agentes usan solo su perfil
-            CASEN.
-          </p>
-        ))}
+      {output.valores.length > 0 && output.agentes_con_valores === 0 && (
+        <p className="tool-body error small">
+          El cruce con encuestas falló{output.error_cruce ? ` (${output.error_cruce})` : ''}: los
+          agentes usan solo su perfil CASEN.
+        </p>
+      )}
       <Progress output={output} />
       {output.espacial && (
         <ProjectMap
           puntos={puntos}
           mapa={output.mapa}
           options={opciones}
-          selected={selected}
-          onSelect={setSelected}
+          selected={null}
+          onSelect={openAgent}
         />
       )}
-      {chosen && <AgentCard agent={chosen} options={opciones} />}
       <div className="rings">
         {grupos.map((g) => {
           const first = g.rondas[0]?.distribucion
@@ -630,127 +827,65 @@ export function ProjectSimulationView({ output }: { output: ToolOutput<'simularP
               <div className="ring-head">
                 <b>{g.nombre}</b>
                 <span className="muted small">
-                  {g.agentes} agentes{ringSummary(first, last, g.rondas.length > 1)}
+                  {g.agentes} agentes{first ? ` · ${lead(first)}` : ''}
                 </span>
               </div>
-              <StanceBar distribucion={last} options={opciones} />
-              {g.censo && (
-                <p className="muted small">
-                  Censo 2024: {g.censo.personas.toLocaleString('es-CL')} personas
-                  {g.censo.depto !== null && ` · ${percent.format(g.censo.depto)} en depto`}
-                  {g.censo.arrienda !== null && ` · ${percent.format(g.censo.arrienda)} arrienda`}
-                  {g.censo.escolaridad !== null &&
-                    ` · ${g.censo.escolaridad.toFixed(1).replace('.', ',')} años de estudio`}
-                  {g.censo.auto !== null && ` · ${percent.format(g.censo.auto)} viaja en auto`}
-                </p>
+              <StanceBar distribucion={first} options={opciones} />
+              {conversed && (
+                <div className="ring-after">
+                  <span className="muted small">Tras conversar · {lead(last)}</span>
+                  <StanceBar distribucion={last} options={opciones} />
+                </div>
               )}
             </div>
           )
         })}
       </div>
-      {final && (
-        <p className="legend-row small">
-          {opciones.map((stance) => (
-            <span key={stance}>
-              <i className="swatch" style={{ background: colorFor(stance, opciones) }} /> {stance}{' '}
-              {percent.format(final[stance] ?? 0)}
-            </span>
-          ))}
-        </p>
-      )}
+      <p className="legend-row small">
+        {opciones.map((stance) => (
+          <span key={stance}>
+            <i className="swatch" style={{ background: paint(stance, opciones) }} /> {stance}
+          </span>
+        ))}
+      </p>
       {done && (
-        <div className="facts">
-          {stances ? (
-            <div className="fact">
-              <span className="muted small">Rechazo total, inicio → final</span>
-              <b>
-                {percent.format(rejection(rondas[0]?.distribucion)!)} →{' '}
-                {percent.format(rejection(final)!)}
-              </b>
-            </div>
-          ) : null}
-          <div className="fact">
-            <span className="muted small">Terminaron con otra postura que al inicio</span>
-            <b>
-              {output.cambiaron} de {output.agentes}
-            </b>
-          </div>
-          {output.coherencia !== null && (
-            <div className="fact">
-              <span className="muted small">Razones de Haiku coinciden con SubQ</span>
-              <b>{percent.format(output.coherencia)}</b>
-            </div>
+        <div className="inspector-links">
+          {explicados.length > 0 && (
+            <InspectorButton
+              itemKey="razones"
+              title={`Razones de ${explicados.length} agentes`}
+              content={<ExplainedList output={output} />}
+            >
+              Razones de {explicados.length} agentes
+            </InspectorButton>
           )}
-          {output.fallas ? (
-            <div className="fact">
-              <span className="muted small">Llamadas fallidas</span>
-              <b>{output.fallas}</b>
-            </div>
-          ) : null}
+          {output.calibracion && output.calibracion.length > 0 && (
+            <InspectorButton
+              itemKey="calibracion"
+              title="Calibración del tema"
+              content={<CalibrationTable rows={output.calibracion} />}
+            >
+              Calibración del tema
+            </InspectorButton>
+          )}
+          {referencias.length > 0 && (
+            <InspectorButton
+              itemKey="precedentes"
+              title="Precedentes reales"
+              content={<Precedents referencias={referencias} />}
+            >
+              Precedentes reales
+            </InspectorButton>
+          )}
+          <InspectorButton
+            itemKey="metodo"
+            title="Cómo se armó"
+            content={<Method output={output} />}
+          >
+            Cómo se armó
+          </InspectorButton>
         </div>
       )}
-      <CalibrationTable rows={output.calibracion} />
-      {explicados.length > 0 && (
-        <>
-          <p className="sub small">
-            {explicados.length} agentes explican su postura (toca uno en el mapa para ver el
-            detalle)
-          </p>
-          <ul className="examples">
-            {explicados.map((e) => (
-              <li key={e.id}>
-                <button type="button" className="agent-row" onClick={() => setSelected(e.id)}>
-                  <span className="muted small">
-                    {e.grupo} · {e.perfil}
-                  </span>
-                  <span className="small">
-                    <b style={{ color: colorFor(e.razonamiento.postura, opciones) }}>●</b>{' '}
-                    {e.razonamiento.postura}: {e.razonamiento.razones[0]}
-                  </span>
-                </button>
-              </li>
-            ))}
-          </ul>
-        </>
-      )}
-      {referencias.length > 0 && (
-        <>
-          <p className="sub small">
-            Precedentes reales, solo como contexto: no entran a la simulación
-          </p>
-          <ul className="examples">
-            {referencias.map((r) => (
-              <li key={r.caso}>
-                <span className="small">
-                  <b>{percent.format((r.pct_rechazo ?? 0) / 100)}</b> rechazo · {r.caso}
-                </span>
-                <span className="muted small">
-                  {[
-                    r.comuna,
-                    r.anio,
-                    r.km !== null ? `a ${String(r.km).replace('.', ',')} km` : null,
-                    r.que_afecta,
-                  ]
-                    .filter(Boolean)
-                    .join(' · ')}
-                </span>
-                {r.argumentos_contra?.length ? (
-                  <span className="muted small">
-                    En contra: {r.argumentos_contra.slice(0, 3).join('; ')}
-                  </span>
-                ) : null}
-              </li>
-            ))}
-          </ul>
-        </>
-      )}
-      <p className="muted small">
-        Vivienda, tenencia y transporte salen del censo 2024 por manzana; edad y educación, de una
-        persona de la CASEN 2024 de la misma comuna; con cruce, las opiniones son respuestas reales
-        de una persona parecida en cada encuesta. Cada agente conversa con gente de su anillo y
-        escucha sus razones. Su postura se sortea con las probabilidades de SubQ, con el mismo
-        sorteo en todas las rondas.
-      </p>
     </div>
   )
 }

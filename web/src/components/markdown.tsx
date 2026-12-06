@@ -1,6 +1,7 @@
 import type { ComponentProps } from 'react'
 import Markdown, { type Components } from 'react-markdown'
 import remarkGfm from 'remark-gfm'
+import { highlightFigures } from '#/lib/figures'
 
 function ExternalLink({ href, children }: ComponentProps<'a'>) {
   return (
@@ -11,7 +12,7 @@ function ExternalLink({ href, children }: ComponentProps<'a'>) {
 }
 
 const components: Components = { a: ExternalLink }
-const plugins = [remarkGfm]
+const plugins = [remarkGfm, highlightFigures]
 
 export function MarkdownText({ text }: { text: string }) {
   return (
