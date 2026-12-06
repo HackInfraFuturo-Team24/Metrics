@@ -1,0 +1,36 @@
+id: no-use-effect
+valid:
+  - |
+    function Chat() {
+      // useEffect: el SDK del mapa es imperativo y necesita el nodo montado
+      useEffect(() => map.attach(ref.current), [])
+    }
+  - |
+    function Chat() {
+      // useEffect: suscripción a un WebSocket que React no maneja
+      React.useLayoutEffect(() => socket.open(), [])
+    }
+  - 'const total = rows.reduce((a, r) => a + r.n, 0)'
+invalid:
+  - |
+    function Chat() {
+      useEffect(() => setTotal(rows.length), [rows])
+    }
+  - |
+    function Chat() {
+      React.useEffect(() => {}, [])
+    }
+  - |
+    function Chat() {
+      useLayoutEffect(() => {}, [])
+    }
+  - |
+    function Chat() {
+      // useEffect:
+      useEffect(() => {}, [])
+    }
+  - |
+    function Chat() {
+      // carga los datos
+      useEffect(() => {}, [])
+    }

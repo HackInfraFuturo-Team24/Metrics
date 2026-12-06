@@ -1,0 +1,22 @@
+id: no-use-effect
+language: Tsx
+severity: error
+message: useEffect sin justificación. Casi siempre hay una forma sin efecto.
+note: |
+  Antes de un efecto, prueba: calcular el valor durante el render, un handler de evento, una `key`
+  para reiniciar estado, CSS (scroll-snap, overflow-anchor, :has), un loader o createServerFn de
+  TanStack, o useSyncExternalStore para suscribirse a algo externo.
+  Ver https://react.dev/learn/you-might-not-need-an-effect.
+  Si el efecto sincroniza con algo fuera de React y no hay alternativa, escribe justo encima
+  `// useEffect: <por qué no sirve otra forma>`.
+rule:
+  kind: call_expression
+  has:
+    field: function
+    regex: ^(React\.)?use(Layout|Insertion)?Effect$
+  not:
+    inside:
+      kind: expression_statement
+      follows:
+        kind: comment
+        regex: ^// useEffect:\s*\S
