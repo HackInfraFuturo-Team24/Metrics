@@ -5,6 +5,14 @@ import type { Suggestion } from './suggestions'
 export const DEMOS: Suggestion[] = [
   {
     category: 'listos',
+    label: 'Arrendar en Eco Egaña, Av. Irarrázaval 5631',
+    hint: 'Etapa del edificio animada, su historia con fechas y qué opinan los vecinos · al instante',
+    prompt:
+      'Me interesa arrendar en el edificio de Av. Irarrázaval 5631, Ñuñoa (Eco Egaña, de Fundamenta). ¿En qué etapa está, qué le ha pasado y qué opinan los vecinos? Simula con 150 agentes y 2 rondas.',
+    demo: '248eb939-9d44-42c5-9c7c-dd1ef9af66ca',
+  },
+  {
+    category: 'listos',
     label: 'Renovación del Barrio El Aguilucho, Providencia',
     hint: 'Mantener 3 pisos o subir a 5: vecinos cerca contra el resto de la comuna · al instante',
     prompt:
