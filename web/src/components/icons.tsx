@@ -73,6 +73,7 @@ export const TOOL_GLYPHS: Record<string, Glyph> = {
   validarConCasosReales: 'check',
   consultarTabla: 'table',
   mostrar: 'spark',
+  ilustrarProyecto: 'layers',
 }
 
 export const STACK = [

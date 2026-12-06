@@ -82,6 +82,8 @@ export function describe(name: ToolName, input: Input): string {
       return `Leyó el archivo${quote(input.archivo)}`
     case 'mostrar':
       return 'Armó el resumen visual'
+    case 'ilustrarProyecto':
+      return 'Dibujó cómo se vería'
   }
 }
 

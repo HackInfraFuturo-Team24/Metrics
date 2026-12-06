@@ -14,6 +14,7 @@ import {
 } from './agents.server'
 import { backtest } from './backtest.server'
 import { bloque, evidenceOf, groundBlocks } from './blocks'
+import { escena, GRID } from './scene'
 import { placeTools } from './places.server'
 import { simulateProject, summarizeForModel } from './simulation.server'
 import { webTools } from './web.server'
@@ -741,6 +742,19 @@ export const tools = {
   }),
   ...placeTools,
   ...webTools,
+
+  ilustrarProyecto: tool({
+    description: `Dibuja en isométrico simple cómo se vería lo que el usuario describe (una plaza, un parque, una cancha, un edificio), con una lámina por alternativa (hasta 3) para compararlas. Ubica piezas en una grilla de ${GRID}×${GRID} celdas (x hacia la derecha, y hacia abajo, desde 0): pasto y caminos de base, y encima solo lo que el usuario nombró. No agregues elementos que no dijo, salvo pasto, caminos, bancas y luminarias de relleno. Una plaza de barrio llena casi toda la grilla.`,
+    inputSchema: z.object({
+      titulo: z.string().optional(),
+      escenas: z.array(escena).min(1).max(3),
+    }),
+    execute: async ({ titulo, escenas }) => ({ titulo: titulo ?? null, escenas }),
+    toModelOutput: ({ output }) => ({
+      type: 'text',
+      value: `Dibujadas ${output.escenas.length} alternativas: ${output.escenas.map((e) => e.nombre).join(', ')}.`,
+    }),
+  }),
 
   mostrar: tool({
     description:

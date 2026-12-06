@@ -14,6 +14,7 @@ import {
   TableView,
 } from './views'
 import { BlocksView } from '../generative/blocks'
+import { SceneView } from '../generative/scene'
 import { FilesView, FileView, WebPageView, WebResultsView } from './places'
 
 export function ToolView({ part }: { part: ToolPart }) {
@@ -66,6 +67,8 @@ export function ToolView({ part }: { part: ToolPart }) {
       return <FileView output={part.output} />
     case 'tool-mostrar':
       return <BlocksView output={part.output} />
+    case 'tool-ilustrarProyecto':
+      return <SceneView output={part.output} />
     default:
       return null
   }

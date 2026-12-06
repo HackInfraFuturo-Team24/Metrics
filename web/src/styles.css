@@ -4099,3 +4099,129 @@ body * {
     }
   }
 }
+
+.scene {
+  display: grid;
+  gap: 10px;
+  margin: 0;
+}
+
+.scene-title {
+  font-size: 0.9375rem;
+  font-weight: 600;
+}
+
+.scene-grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(11rem, 1fr));
+  gap: 10px;
+}
+
+.scene-card {
+  display: grid;
+  align-content: start;
+  gap: 4px;
+  padding: 12px;
+  border: 1px solid var(--line);
+  border-radius: 14px;
+  background: linear-gradient(180deg, #f7faf3, var(--bg) 70%);
+  transition:
+    opacity 260ms ease-out,
+    transform 320ms var(--ease-out);
+
+  @starting-style {
+    opacity: 0;
+    transform: translateY(6px);
+  }
+}
+
+.scene-card svg {
+  display: block;
+  width: 100%;
+  height: auto;
+  margin-bottom: 4px;
+}
+
+.scene-card h4 {
+  margin: 0;
+  font-size: 0.875rem;
+}
+
+.scene-card p {
+  margin: 0;
+  color: var(--muted);
+  font-size: 0.8125rem;
+  line-height: 1.4;
+}
+
+.scene-legend {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 4px;
+  margin: 6px 0 0;
+  padding: 0;
+  list-style: none;
+}
+
+.scene-legend li {
+  padding: 1px 8px;
+  border-radius: 999px;
+  background: var(--soft-2);
+  font-size: 0.6875rem;
+}
+
+.scene-note {
+  margin: 0;
+  color: var(--muted);
+  font-size: 0.75rem;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .scene-card {
+    @starting-style {
+      transform: none;
+    }
+  }
+}
+
+.share-button {
+  padding: 4px 12px;
+  border: 1px solid var(--line);
+  border-radius: 999px;
+  background: var(--bg);
+  color: var(--ink-2);
+  font: 500 0.8125rem var(--font);
+  cursor: pointer;
+  transition:
+    transform 160ms var(--ease-out),
+    border-color 150ms ease;
+}
+
+.share-button:active:not(:disabled) {
+  transform: scale(0.97);
+}
+
+.share-button:disabled {
+  opacity: 0.5;
+  cursor: default;
+}
+
+.share-button[data-state='copied'] {
+  border-color: color-mix(in srgb, var(--positive) 45%, white);
+  color: #1b7a4b;
+}
+
+.share-button[data-state='error'] {
+  border-color: color-mix(in srgb, var(--negative) 45%, white);
+  color: #b42318;
+}
+
+.shared-chat {
+  padding-bottom: 48px;
+}
+
+.shared-note {
+  margin: 24px 0 0;
+  text-align: center;
+  font-size: 0.875rem;
+}

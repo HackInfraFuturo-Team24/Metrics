@@ -19,6 +19,7 @@ const INLINE = new Set<ToolName>([
   'simularPanel',
   'distribucionRespuestas',
   'mostrar',
+  'ilustrarProyecto',
 ])
 
 function summary(part: ToolPart): string {

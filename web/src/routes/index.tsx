@@ -12,6 +12,7 @@ import { SurveyBadge } from '#/components/agentic/survey-badge'
 import { ThinkingLoader } from '#/components/agentic/thinking-loader'
 import { ChatContext, simulationsIn } from '#/components/chat-context'
 import { Composer } from '#/components/composer'
+import { ShareButton } from '#/components/share-button'
 import { InspectorProvider } from '#/components/inspector'
 import { Message } from '#/components/message'
 import { Examples } from '#/components/examples'
@@ -96,6 +97,7 @@ function Home() {
               <span className="hitl-dot" aria-hidden="true" />
               {hitl ? 'Pide aprobación' : 'Sin aprobación'}
             </Button>
+            <ShareButton messages={messages} disabled={busy} />
             <span className="tag">Santiago · demo</span>
             {viewer && (
               <span className="viewer">
