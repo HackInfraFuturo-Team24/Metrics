@@ -14,8 +14,86 @@ For example, to explore a proposal for a new public park, a project team could s
 ## Repository status
 
 - [`datos/RESUMEN_DATOS.md`](datos/RESUMEN_DATOS.md) lists the datasets surveyed so far, including Chile's 2024 census, ELSOC, and CASEN, and notes which sources are still pending.
-- [`scripts/cargar_dga_acuiferos.mjs`](scripts/cargar_dga_acuiferos.mjs) and its [SQL migration](sql/001_dga_acuiferos.sql) are an existing geospatial import for regional aquifer data. This import targets `public.dga_acuiferos`, separate from the planned `data` schema.
-- The civic data pipeline, the `agent-citizen/` stage, and the end-to-end survey workflow are planned, not yet implemented in this repository.
+- [`scripts/`](scripts/) holds one loader per source and [`sql/`](sql/) holds a copy of each migration already applied in Supabase. The loaded tables live in the `public` schema and are described in [Data in Supabase](#data-in-supabase).
+- The `agent-citizen/` stage and the end-to-end survey workflow are planned, not yet implemented in this repository.
+
+## Data in Supabase
+
+Supabase project `participacion-ciudadana` (Postgres 17 + PostGIS, free plan, 500 MB). All tables below are in the `public` schema, are readable with the publishable key (row-level security allows `select` only), and are written only with the secret key. Each one stores the URL it was downloaded from (`fuente_url`) and is listed in `registro_cargas`. Coverage is the Región Metropolitana (RM) unless noted.
+
+### Before loading anything: `registro_cargas`
+
+`registro_cargas` is the team's catalog of loads: one row per table with the source, its URL, row count, who loaded it and when. **Check it before loading a source** so two people do not load the same thing. The loaders in `scripts/` do this automatically through `revisarFuente()` (stops if someone else already loaded that table or URL; `--forzar` overrides) and `registrarCarga()` (records the load). Set `CARGADO_POR=Your Name` in `.env`. For manual loads, use the queries in [`sql/003_registro_cargas.sql`](sql/003_registro_cargas.sql).
+
+```bash
+node scripts/cargar_<fuente>.mjs   # re-running a loader updates rows; it never duplicates them
+```
+
+### 1. Surveys: what real people think
+
+Individual, anonymous answers from official surveys. These are the inputs for the synthetic residents. Answers are stored **as codes** in a `respuestas` jsonb column; each survey has a `*_variables` table with the question text and the label of every code, and a view that returns the answers as text. **Use the `ponderador` column (survey weight) for any percentage.**
+
+| Table | Survey (publisher) | Year | People | Commune? | What it adds | Read as text with |
+|---|---|---|---|---|---|---|
+| `casen_personas` | CASEN (Ministerio de Desarrollo Social y Familia) | 2024 | 32,165 adults (18+), RM | Yes, 52 | Socioeconomic profile (income decile, poverty, education, work, health insurance, nationality) and **neighborhood conditions**: distance to transit, schools, health centers and shops; drugs, fights, shootings, noise, garbage and pollution seen near home; participation in organizations; discrimination for where they live | `casen_personas_texto` |
+| `enusc_respuestas` | ENUSC, national urban public-safety survey (INE) | 2024 | 5,431 respondents, RM | No | How safe people feel in 16 places, including **"plazas o parques de su barrio"** and **"centros comerciales o malls"**; whether crime rose in their country, commune and neighborhood; where they get that opinion; neighborhood disorder (garbage, street drinking, gangs) | `enusc_respuestas_etiquetadas` |
+| `ebs_personas` | Encuesta de Bienestar Social (Ministerio de Desarrollo Social y Familia) | 2023 | 1,633 adults, RM | No | **How often they visit plazas and parks** and how safe they feel there; satisfaction with life, housing, the environment and safety of their commune; trust in the municipality, police, government; membership in neighborhood councils; protests and political posts online | `ebs_personas_texto` |
+| `injuv_respuestas` | Encuesta Nacional de Juventudes (INJUV) | 2025 | 2,364 (2,142 aged 15–29, 222 aged 30–59), RM | Yes, 41 | Happiness and satisfaction, outlook for themselves and the country, trust, membership in organizations, and **whether they took part in a citizen consultation** in the last year | `injuv_respuestas_etiquetadas` |
+| `cep_respuestas` | Encuesta CEP de opinión pública (Centro de Estudios Públicos), waves 93, 94, 95 and 96 | 2025–2026 | 5,683 nationwide, **2,299 in the RM** | No (region, GSE) | National priorities, trust in institutions, evaluation of the government, political identity; four waves show how opinion moves over a year. Filter by the `encuesta` column | `cep_respuestas_etiquetadas` |
+| `enma_respuestas` | Encuesta Nacional de Medio Ambiente (Ministerio del Medio Ambiente, DESUC-UC) | 2018 | 7,601 nationwide, **1,941 in 50 RM communes** | Yes | Main environmental problem in the person's **own words** (open answers), optimism about the environment, green habits, climate change. Phone survey | `enma_respuestas_etiquetadas` |
+
+Dictionaries: `casen_variables`, `enusc_variables`, `ebs_variables`, `injuv_variables`, `cep_variables` (one set per wave), `enma_variables`. The view `preguntas_encuestas` lists every question of every survey together, including ELSOC (`elsoc_variables`).
+
+Caveats:
+- CASEN is not representative at commune level (the ministry warns about it); use communes to build profiles, not to claim "X % of a commune thinks…".
+- CEP, ENUSC and EBS only identify the region. ENUSC and EBS have no commune in their public files.
+- INJUV question texts are cut at about 80 characters because Stata files store no more; answer labels are complete.
+- Cite the publisher when showing results (CEP: *Estudio Nacional de Opinión Pública N°…*; ENUSC: INE, CC BY-SA 4.0).
+
+### 2. Citizen participation and real reactions (to validate the simulator)
+
+| Table | Content | Source |
+|---|---|---|
+| `consultas_ciudadanas` + `consultas_ciudadanas_resultados` | Real municipal consultations. Today: **Puente Alto, January 2026**, *"¿Qué se debería hacer con el comercio ambulante en la Plaza de Puente Alto?"*: Retirarlo 59.2 %, Regularlo 37.1 %, Mantenerlo 3.7 % (10,887 votes), plus the participants' profile by gender, age, education and sector. The municipality does not publish votes by group | Puente Alto open data portal (PDDL) |
+| `casos_conflicto_urbano` | 5 documented cases of residents reacting to malls or commerce in parks in Santiago, with votes, arguments for and against, outcome and source URLs: Jardines de Colón 2010 (65.7 % rejection), Parque Los Dominicos 2011 (81 % rejection), Mall Plaza Egaña 2011, Parque Araucano 2012, Mall Vivo Ñuñoa 2017 | Press and universities, curated by hand (`scripts/cargar_casos_conflicto.mjs`) |
+
+Use these to check whether simulated residents react in proportions and with arguments similar to real ones.
+
+### 3. Territory and services around a project (points and areas with PostGIS)
+
+Every table has a `geom` column in WGS84 (EPSG:4326) with a spatial index, so you can ask what is near a point or which area contains it.
+
+| Table | Rows | Content | Source |
+|---|---|---|---|
+| `mineduc_colegios` | 2,813 | Schools operating in 2026 with enrollment, type (municipal, subsidized, private) and location | MINEDUC via Geoportal de Chile |
+| `minsal_establecimientos` | 1,099 | Health facilities in operation (CESFAM, SAPU, hospitals, clinics), public or private | MINSAL / DEIS |
+| `dtpm_paraderos` | 12,623 | Bus stops, metro/train platforms and stations of Santiago's public transport | DTPM, current GTFS |
+| `prms_zonas` | 1,750 | Zoning of the Santiago metropolitan plan (PRMS, March 2026): **982 green areas**, housing, productive activity, facilities; allowed and forbidden uses. Simplified to ~10 m, reference only | MINVU |
+| `prms_riesgo` | 278 | Risk areas of the PRMS (flooding, landslides, etc.) | MINVU |
+| `seia_proyectos` | 2,129 | Projects with an environmental approval (RCA): name, sector, company, investment, date, location. Only approved projects; rejected ones and public comments are missing | Superintendencia del Medio Ambiente (SMA) |
+| `energia_subestaciones` | 142 | Electrical substations with voltage and owner | Ministerio de Energía (IDE Energía) |
+| `dga_acuiferos` | 46 | Aquifers and their legal status: open, restricted, or prohibited (e.g. Santiago Central) | Dirección General de Aguas |
+
+Example: what is within 1 km of a point (longitude, latitude):
+
+```sql
+with p as (select extensions.st_setsrid(extensions.st_point(-70.6506, -33.4378), 4326)::extensions.geography g)
+select count(*) from public.mineduc_colegios c, p
+where extensions.st_dwithin(c.geom::extensions.geography, p.g, 1000);
+```
+
+### 4. Environmental conflict and complaints
+
+| Table | Rows | Content | Source |
+|---|---|---|---|
+| `sma_sancionatorios` | 854 | Environmental sanction cases in the RM, with status and a link to the case file | SMA |
+| `sma_denuncias_ruido` | 345 communes (all Chile) | Noise complaints filed and closed per commune. The layer has no region: filter the RM by commune name | SMA |
+
+### How the data was loaded
+
+- Only the RM and the useful variables are uploaded; large files (CASEN is 1.6 GB, ENUSC 276 MB) are read locally and never stored whole. The database used about 122 MB of 500 MB on 2026-12-06.
+- `scripts/lib/comun.mjs` (batch upserts, ArcGIS paging, CSV/XLSX/ZIP readers, `registro_cargas` checks) and `scripts/lib/stata.mjs` (Stata `.dta` reader that can read selected columns and filter rows) have no dependencies; Node 20 or later is enough.
+- Not loaded yet: ENUSC 2025 (published only as an R `.rds` file) and the Encuesta de Calidad de Vida Urbana 2018 (SPSS/Stata with labels in a format still to be checked).
 
 ## Interpreting results
 
