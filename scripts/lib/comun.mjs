@@ -21,11 +21,11 @@ function envSinSupabase() {
   return env;
 }
 
-/** Ejecuta SQL en el PostgreSQL local con psql y devuelve la salida (sin encabezados). */
-export function sqlLocal(sql) {
+/** Ejecuta SQL en el PostgreSQL local con psql y devuelve la salida (sin encabezados). db: otra base del mismo servidor. */
+export function sqlLocal(sql, { db } = {}) {
   const r = spawnSync(process.env.LOCAL_PSQL ?? 'psql', [
     '-h', process.env.LOCAL_PGHOST ?? '127.0.0.1', '-p', process.env.LOCAL_PGPORT ?? '55443',
-    '-U', process.env.LOCAL_PGUSER ?? 'metrics_local', '-d', process.env.LOCAL_PGDATABASE ?? 'metrics_mejorada',
+    '-U', process.env.LOCAL_PGUSER ?? 'metrics_local', '-d', db ?? process.env.LOCAL_PGDATABASE ?? 'metrics_mejorada',
     '-X', '-q', '-t', '-A', '-v', 'ON_ERROR_STOP=1',
   ], {
     input: sql, encoding: 'utf8', maxBuffer: 1 << 30,

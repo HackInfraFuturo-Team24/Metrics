@@ -1,6 +1,6 @@
 # Plan: población sintética sin fuga de respuestas
 
-Estado: **propuesta para revisar**. Nada de esto está implementado todavía. Si el equipo aprueba el PR, se implementa en la base local (PostgreSQL de Joaquín, vía Tailscale).
+Estado: **implementado** el 2026-12-06 en la base local (PostgreSQL de Joaquín, vía Tailscale), base `censo_santiago_personas`, esquema `sintetico`. Cómo se hizo, resultados y cómo usarlo: sección 6.
 
 ## 1. El problema
 
@@ -93,3 +93,81 @@ flowchart LR
 - [ ] De acuerdo con quitar las respuestas del prompt de los agentes (`web/`).
 - [ ] De acuerdo con las variables de emparejamiento (sexo, edad, comuna, área, educación, trabajo).
 - [ ] De acuerdo con empezar por la CASEN.
+
+## 6. Implementación (2026-12-06)
+
+Script: `scripts/poblacion_sintetica.mjs` (corre con `--local`; reproducible, semilla fija; se puede repetir por encuesta: `node scripts/poblacion_sintetica.mjs --local casen_2024`). Antes de crearlo se respaldaron las dos bases locales con `pg_dump`.
+
+### Qué quedó en `censo_santiago_personas`, esquema `sintetico`
+
+| Objeto | Contenido |
+|---|---|
+| `encuestas` | Las 8 encuestas emparejadas y su esquema de tramos de edad. |
+| `encuestados` | 59.760 encuestados de la RM con su perfil armonizado (comuna, sexo, tramo, educación E1-E3, trabajo), ponderador y respuestas en código. |
+| `preguntas` | Banco de preguntas por encuesta: texto y alternativas, **sin respuestas**. |
+| `donantes` | Persona del censo → donante, por encuesta, con el nivel de coincidencia. 45,3 M filas. |
+| `niveles` | Los 8 niveles de la cascada. |
+| `validacion` | % de cada alternativa en la encuesta (ponderado) vs en la población sintética, en la RM y por comuna. |
+| Vista `perfiles` | **Perfil para el prompt del agente: solo datos del censo.** |
+| Vista `respuestas_heredadas` | Respuestas del donante en texto: **referencia para medir el acierto, no va en el prompt.** |
+| Vistas `cobertura` y `resumen_validacion` | Calidad del emparejamiento. |
+
+El usuario de solo lectura `equipo` puede leer todo el esquema.
+
+### Cascada de emparejamiento
+
+Siempre se mantiene el tramo de edad; si no hay donantes en ese tramo, la persona queda sin donante (por eso la INJUV, que llega hasta los 59 años, cubre 4,4 M de los 5,8 M adultos).
+
+| Nivel | Criterio |
+|---|---|
+| 1 | Comuna, sexo, tramo de edad, educación y trabajo |
+| 2 | Comuna, sexo, tramo y educación |
+| 3 | Comuna, sexo y tramo |
+| 4 | Comuna y tramo |
+| 5 | RM: sexo, tramo, educación y trabajo |
+| 6 | RM: sexo, tramo y educación |
+| 7 | RM: sexo y tramo |
+| 8 | RM: tramo |
+
+### Resultados
+
+| Encuesta | Adultos con donante | Nivel logrado (% de personas) | Diferencia media encuesta vs sintética, RM (puntos %) |
+|---|---|---|---|
+| CASEN 2024 | 5.839.785 | 1: 95,6 · 2: 3,2 · 3: 1,2 | 0,27 |
+| ENUSC 2025 | 5.839.785 | 2: 92,7 · 3: 4,2 · 6: 3,1 | 0,61 |
+| ENCAVI 2023-2024 | 5.839.785 | 1: 61,6 · 2: 10,9 · 3: 13,9 · 4: 2,0 · 5: 11,5 | 0,54 |
+| EBS 2023 | 5.839.785 | 6: 87,6 · 7: 12,4 (sin comuna) | 1,88 |
+| MINVU espacio público 2025-2026 | 5.839.785 | 7: 100 (sin comuna ni educación) | 1,98 |
+| CEP 96 | 5.839.785 | 7: 100 (sin comuna ni educación) | 0,35 |
+| ENMA 2018 | 5.839.785 | 4: 97,2 · 8: 2,8 (sin sexo) | 0,10 |
+| INJUV 2025 | 4.447.028 (18-59) | 3: 69,1 · 4: 16,7 · 7: 14,3 | 2,90 |
+
+Cómo leerlo:
+- En la RM la población sintética reproduce los % de cada encuesta con diferencias de 0,1 a 2,9 puntos. La mayor diferencia de la CASEN es la situación laboral (inactivos 29,0% en la encuesta vs 32,3% en la sintética): la sintética sigue al Censo 2024, no a los ponderadores de la encuesta.
+- Por comuna las diferencias son mayores en las encuestas con pocos casos por comuna (INJUV 11,3; ENCAVI 6,8; ENUSC 4,3 puntos de media): ahí el % de la propia encuesta por comuna es ruidoso.
+- MINVU y CEP no traen comuna: sus donantes salen de toda la RM (o del Gran Santiago, en la MINVU) según sexo y tramo.
+
+### Armonización usada
+
+- **Educación (E1-E3):** E1 = sin educación, básica o media incompleta; E2 = media completa (también superior incompleta en la CASEN); E3 = superior completa. Censo: códigos 1-5 y 12 → E1; 6-7 → E2; 8-11 → E3. En la ENUSC «secundaria» incluye media incompleta y en la ENCAVI «superior incompleta o completa» va a E3: son aproximaciones.
+- **Trabajo:** CASEN ocupado/desocupado/inactivo; ENCAVI trabajó o no en los últimos 12 meses (censo: ocupado vs no ocupado).
+- **Tramos de edad:** cada encuesta con los suyos (la ENUSC agrupa 15-19, la EBS 18-29/30-44/…, la ENMA 18-30/31-45/…); el censo se agrupa igual.
+- **Comuna:** por código (CASEN, ENMA) o por nombre sin tildes (ENUSC, ENCAVI, INJUV).
+
+### Ejemplos
+
+```sql
+-- Perfil de un agente (lo único que va en el prompt)
+select * from sintetico.perfiles where persona_id = 123456;
+
+-- Lo que «respondería» según su donante CASEN (para medir el acierto, no para el prompt)
+select variable, pregunta, respuesta from sintetico.respuestas_heredadas
+where persona_id = 123456 and encuesta = 'casen_2024';
+
+-- Muestra de 100 agentes de Puente Alto con su donante ENUSC
+select p.*, d.donante, d.nivel from sintetico.perfiles p
+join sintetico.donantes d on d.persona_id = p.persona_id and d.encuesta = 2
+where p.comuna = 'Puente Alto' order by random() limit 100;
+```
+
+Pendiente (no es de la base): sacar las respuestas del prompt de los agentes en `web/` y usar `sintetico.perfiles` como perfil.

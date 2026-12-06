@@ -117,6 +117,14 @@ Supabase reached 488 of 500 MB on 2026-12-06 (the free plan turns read-only abov
 
 Examples (weighted): in ENCAVI, 61.7% of RM residents rate their neighborhood as good or very good and 56.0% say it lacks plazas or green areas. In the MINVU survey, in Gran Santiago 65.6% say a mall would be positive for their neighborhood and 29.7% negative; 75.7% say a building of more than 10 storeys would be negative. Query in [`sql/016_minvu_espacio_publico.sql`](sql/016_minvu_espacio_publico.sql).
 
+## Synthetic population (local PostgreSQL: `censo_santiago_personas`, schema `sintetico`)
+
+Every adult (18+) of the 2024 Census in the RM (5.84 M people) has one **donor respondent per survey**: a real respondent with the same commune, sex, age band, education and work status when possible, drawn using the survey weight. The person inherits all of the donor's answers, so the correlation between answers is kept. Eight surveys are matched: CASEN 2024, ENUSC 2025, ENCAVI 2023-2024, EBS 2023, MINVU public space 2025-2026, CEP 96, ENMA 2018 and INJUV 2025 (ages 18-59 only).
+
+- **For agent prompts use `sintetico.perfiles`** (census data only). **`sintetico.respuestas_heredadas` is the reference to score the agent, never prompt input**: putting answers in the prompt makes agents repeat them.
+- `sintetico.preguntas` is the question bank without answers; `sintetico.donantes` maps census person → donor with the match level; `sintetico.validacion`, `sintetico.cobertura` and `sintetico.resumen_validacion` show quality. In the RM the synthetic population reproduces each survey's percentages within 0.1 to 2.9 points on average.
+- Method, results and caveats: [`docs/plan-poblacion-sintetica.md`](docs/plan-poblacion-sintetica.md). Rebuild with `node scripts/poblacion_sintetica.mjs --local`.
+
 ## Santiago pilot data (Supabase: `croma`)
 
 These tables contain public-source data selected for the Providencia pilot. `croma` is a private PostgreSQL schema, not exposed through the project's public API. The sources were downloaded directly from their publishers, not through the Croma API, because `CROMA_API_KEY` was unavailable during the import.
