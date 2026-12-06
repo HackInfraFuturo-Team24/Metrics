@@ -5,16 +5,20 @@ import { Textarea } from '@ui-sdk/react/textarea'
 import { DefaultChatTransport } from 'ai'
 import { useRef, useState } from 'react'
 import { Message } from '#/components/message'
+import { authClient } from '#/lib/auth-client'
 import type { ChatMessage } from '#/lib/chat-types'
+import { getViewer } from '#/lib/session'
 import { getHome } from '#/lib/suggestions'
 
 export const Route = createFileRoute('/')({
+  beforeLoad: async () => ({ viewer: await getViewer() }),
   loader: () => getHome(),
   component: Home,
 })
 
 function Home() {
   const home = Route.useLoaderData()
+  const { viewer } = Route.useRouteContext()
   const [input, setInput] = useState('')
   const { messages, sendMessage, status, error } = useChat<ChatMessage>({
     transport: new DefaultChatTransport({ api: '/api/chat' }),
@@ -36,6 +40,18 @@ function Home() {
       <header className="topbar">
         <span className="brand">Metrics</span>
         <span className="tag">Santiago · demo</span>
+        {viewer && (
+          <span className="viewer">
+            {viewer.image && <img src={viewer.image} alt="" width={24} height={24} />}
+            {viewer.name}
+            <Button
+              className="signout"
+              onClick={() => void authClient.signOut().then(() => window.location.assign('/login'))}
+            >
+              Salir
+            </Button>
+          </span>
+        )}
       </header>
 
       <section className="hero">

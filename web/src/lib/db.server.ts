@@ -1,31 +1,25 @@
+import { env } from 'cloudflare:workers'
 import postgres from 'postgres'
 
-let client: postgres.Sql | undefined
-
 export function hasDatabase() {
-  return Boolean(process.env.PGHOST && process.env.PGUSER && process.env.PGPASSWORD)
+  return Boolean(env.HYPERDRIVE?.connectionString)
 }
 
-function database() {
-  client ??= postgres({
-    host: process.env.PGHOST,
-    port: Number(process.env.PGPORT ?? 5432),
-    database: process.env.PGDATABASE ?? 'postgres',
-    username: process.env.PGUSER,
-    password: process.env.PGPASSWORD,
-    ssl: 'require',
-    max: 3,
-    idle_timeout: 20,
-    connect_timeout: 8,
-  })
-  return client
+function connect() {
+  return postgres(env.HYPERDRIVE.connectionString, { max: 1, fetch_types: false })
 }
 
 // The model picks tool arguments, so every query runs read-only with a timeout.
+// Workers cannot reuse a socket across requests; Hyperdrive keeps the pool, so a connection per call is cheap.
 export async function readOnly<T>(run: (sql: postgres.TransactionSql) => Promise<T>): Promise<T> {
-  const result = await database().begin('read only', async (sql) => {
-    await sql`set local statement_timeout = '8s'`
-    return run(sql)
-  })
-  return result as T
+  const sql = connect()
+  try {
+    const result = await sql.begin('read only', async (tx) => {
+      await tx`set local statement_timeout = '8s'`
+      return run(tx)
+    })
+    return result as T
+  } finally {
+    await sql.end({ timeout: 2 })
+  }
 }

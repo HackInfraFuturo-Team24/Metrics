@@ -14,4 +14,4 @@ rule:
         regex: ^import type
     - has:
         kind: string
-        regex: (db|tools|catalog)\.server|^['"]postgres['"]$
+        regex: (db|tools|catalog|auth)\.server|^['"]postgres['"]$
