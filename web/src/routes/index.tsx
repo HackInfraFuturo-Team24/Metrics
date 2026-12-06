@@ -6,6 +6,7 @@ import { DefaultChatTransport } from 'ai'
 import { useCallback, useRef, useState } from 'react'
 import { InspectorProvider } from '#/components/inspector'
 import { Message } from '#/components/message'
+import { Examples } from '#/components/examples'
 import { Models, Stack } from '#/components/models'
 import { authClient } from '#/lib/auth-client'
 import type { ChatMessage } from '#/lib/chat-types'
@@ -25,7 +26,6 @@ function Home() {
   const home = Route.useLoaderData()
   const { viewer } = Route.useRouteContext()
   const [input, setInput] = useState('')
-  const [allExamples, setAllExamples] = useState(false)
   const { messages, sendMessage, status, error } = useChat<ChatMessage>({
     transport: new DefaultChatTransport({ api: '/api/chat' }),
   })
@@ -90,28 +90,21 @@ function Home() {
               Pregunta por un proyecto en tu comuna. El asistente consulta las encuestas y los datos
               territoriales cargados y responde con tablas, gráficos y la fuente de cada dato.
             </p>
-            <div className="chips">
-              {(allExamples ? home.suggestions : home.suggestions.slice(0, 6)).map((s) => (
-                <Button
-                  key={s.label}
-                  className="chip"
-                  disabled={busy}
-                  onClick={() => send(s.prompt)}
-                >
-                  {s.label}
-                </Button>
-              ))}
-              {home.suggestions.length > 6 && (
-                <Button className="chip chip-more" onClick={() => setAllExamples((v) => !v)}>
-                  {allExamples ? 'Menos ejemplos' : `Más ejemplos (${home.suggestions.length - 6})`}
-                </Button>
-              )}
-            </div>
+            <Examples suggestions={home.suggestions} disabled={busy} onPick={send} />
             <p className="status">
               <span className={home.connected ? 'dot' : 'dot dot-error'} />
               {home.connected
-                ? `${home.source} conectado · ${home.tables} tablas · ${home.surveys.join(', ')}`
+                ? `${home.source} conectado · ${home.tables} tablas · encuestas ${home.surveys.join(', ')}`
                 : 'Sin conexión a Supabase: revisa las variables PG* del .env en la raíz del repo'}
+              {home.connected && (
+                <Button
+                  className="status-link"
+                  disabled={busy}
+                  onClick={() => send('¿Qué datos hay cargados ahora?')}
+                >
+                  Ver qué datos hay
+                </Button>
+              )}
             </p>
             <Models models={home.models} />
             <Stack />
