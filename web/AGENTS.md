@@ -1,0 +1,42 @@
+# web/
+
+Chat con UI generativa sobre los datos de Supabase. Lee primero el `AGENTS.md` de la raíz.
+
+## Stack
+
+- React 19 + TanStack Start (Vite, rutas por archivo en `src/routes/`). `src/routeTree.gen.ts` se genera solo: no lo edites.
+- AI SDK 7 (`ai`, `@ai-sdk/react`, `@ai-sdk/anthropic`). El chat usa Claude Haiku 5.5 con streaming: `ANTHROPIC_API_KEY` y `CHAT_MODEL` en el `.env` de la raíz. SubQ Snap (respuestas de encuesta) y la Batch API de Haiku (reacciones en texto libre) son para los agentes sintéticos, no para este chat.
+- UI SDK (`@ui-sdk/react`, componentes headless). Un import por componente, por ejemplo `@ui-sdk/react/button`. Sin Tailwind: los estilos están en `src/styles.css`, con los tokens `--ui-*`.
+- postgres.js con las variables `PG*`. `vite.config.ts` carga el `.env` de la raíz en `process.env`.
+- pnpm. Formato con oxfmt, lint con oxlint, reglas propias con ast-grep.
+
+## Comandos
+
+```sh
+pnpm dev          # http://localhost:3000
+pnpm check        # formato, oxlint, ast-grep, tests de reglas y tipos
+pnpm fmt          # formatea
+```
+
+## Cómo se arma el chat
+
+1. `src/lib/tools.server.ts` define las tools. Cada una consulta la base con `readOnly()`.
+2. `src/routes/api/chat.ts` llama a `streamText` con esas tools y devuelve el stream de mensajes.
+3. `src/components/message.tsx` dibuja cada parte `tool-<nombre>` con su vista de `src/components/tools/views.tsx`.
+4. `src/lib/suggestions.ts` arma las sugerencias del inicio según las tablas que existan.
+5. `src/lib/surveys.server.ts` registra cada encuesta: su diccionario `*_variables`, su tabla de respuestas (jsonb `respuestas` + `ponderador`), su columna de edición y si trae comuna. Una encuesta nueva con esa forma se suma agregándola al registro, y la búsqueda de preguntas, las distribuciones ponderadas y las sugerencias la toman solas.
+
+Para agregar una tool: defínela en `tools.server.ts`, agrega su `case` en `message.tsx` y su vista en `views.tsx`. Si la tool sirve para datos nuevos, agrega una sugerencia en `suggestions.ts` que aparezca solo cuando la tabla exista.
+
+## Reglas
+
+- Los argumentos de las tools los elige el modelo. Los valores van como parámetros del template etiquetado `sql`, y los identificadores con `sql(nombre)`, validados contra `listTables()` o el registro de encuestas. Nunca `sql.unsafe` (regla `no-sql-unsafe`).
+- Los componentes importan solo tipos del servidor (`import type`). Regla: `db-only-on-server`.
+- API de AI SDK 7: `stopWhen: isStepCount(n)`, `inputSchema`, `createUIMessageStreamResponse` y `sendMessage` con `DefaultChatTransport`. Reglas: `ai-sdk-no-legacy-api` y `use-chat-no-legacy-input`.
+- Diseño: blanco, grises neutros, botones negros, Inter. La referencia es dub.co, sin logo. El hover cambia un detalle, no mueve el contenedor.
+
+## Errores conocidos
+
+- `pnpm` bloquea los postinstall que no están en `onlyBuiltDependencies`. Si agregas una herramienta con binario, agrégala ahí y en `pnpm-workspace.yaml`.
+- oxfmt también formatea Markdown, y una comilla invertida escapada dentro de código en línea rompe el formato del resto de la línea. En los `.md`, no escribas templates de JS dentro de código en línea: descríbelos con palabras.
+- La búsqueda de preguntas compara palabras, no sentidos. La ENUSC pregunta «¿qué tan seguro/a se siente…?», no por «inseguridad». Las sugerencias usan las palabras que trae la encuesta.
