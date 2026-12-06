@@ -5,11 +5,11 @@ import type { Suggestion } from './suggestions'
 export const DEMOS: Suggestion[] = [
   {
     category: 'listos',
-    label: 'Riesgo ambiental: 2 torres de 20 pisos en Ñuñoa',
-    hint: 'Qué permite la norma, qué les pasó a proyectos anteriores en ese predio y qué opinan los vecinos · al instante',
+    label: 'Evaluador ambiental: 2 torres de 20 pisos en Irarrázaval 5380',
+    hint: 'Factibilidad según la norma, los proyectos parecidos que fracasaron cerca y los vecinos · al instante',
     prompt:
-      'Evalúo riesgo de impacto ambiental para una inmobiliaria. Quieren ingresar al SEIA un proyecto de 2 torres de vivienda de 20 pisos en Av. Irarrázaval 5631, Ñuñoa. Antes de invertir en el estudio: ¿qué tan factible es que se apruebe sin terminar judicializado? Revisa qué permite la norma en ese terreno, qué les pasó a proyectos anteriores en esa misma dirección y qué opinarían los vecinos. Simula con 150 agentes y 2 rondas.',
-    demo: '3fa95523-e462-474a-aa2c-341580685fa6',
+      'Soy evaluador ambiental y me encargaron registrar en el SEIA este proyecto: 2 torres de 20 pisos de uso mixto, unos 800 departamentos, oficinas y comercio en el primer piso y 3 subterráneos de estacionamientos; ingresaría por DIA, sin estudio de sombras. ¿Cuál es la factibilidad de que se apruebe y se construya en Av. Irarrázaval 5380, Ñuñoa? Cruza la norma del terreno, lo que les pasó a proyectos parecidos cerca y qué opinarían los vecinos. Simula con 150 agentes y 2 rondas.',
+    demo: '01ccf583-3a13-406a-a6c2-01852b7d108b',
   },
   {
     category: 'listos',
