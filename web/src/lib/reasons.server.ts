@@ -1,5 +1,5 @@
 import { anthropic } from '@ai-sdk/anthropic'
-import { generateText, Output } from 'ai'
+import { Output, streamText } from 'ai'
 import { z } from 'zod'
 import { check, type Draft, type Effect, effectOf, type Fact, fold, NO_BACKING } from './grounding'
 
@@ -86,6 +86,31 @@ export async function limited<T>(call: () => Promise<T>): Promise<T> {
 
 const model = () => anthropic(process.env.CHAT_MODEL ?? 'claude-haiku-5-5')
 
+// A deployed Worker lets only six requests wait for response headers at once and queues the rest. A non-streamed call
+// waits for its whole answer before headers arrive, so production ran six Haiku calls at a time, not SLOTS; a streamed
+// call gets its headers at once and frees its place. Errors are rethrown so limited() still retries the capped ones.
+export async function ask<S extends z.ZodType>(args: {
+  prompt: string
+  schema: S
+  system?: string
+  signal?: AbortSignal
+}): Promise<{ output: z.infer<S>; usage: { inputTokens?: number; outputTokens?: number } }> {
+  let failure: unknown = null
+  const result = streamText({
+    model: model(),
+    system: args.system,
+    prompt: args.prompt,
+    abortSignal: args.signal,
+    output: Output.object({ schema: args.schema }),
+    onError: ({ error }) => {
+      failure = error
+    },
+  })
+  await result.consumeStream()
+  if (failure) throw failure
+  return { output: (await result.output) as z.infer<S>, usage: await result.totalUsage }
+}
+
 export async function explain(input: {
   hechos: Fact[]
   proyecto: string
@@ -163,11 +188,10 @@ Alternativas: ${input.opciones.join(' | ')}`
         output: z.infer<typeof answer>
         usage: { inputTokens?: number; outputTokens?: number }
       } = await limited(() =>
-        generateText({
-          model: model(),
+        ask({
           system: input.exigirRespaldo ? `${SYSTEM}\n${BACKING}` : SYSTEM,
-          abortSignal: input.signal,
-          output: Output.object({ schema: answer }),
+          signal: input.signal,
+          schema: answer,
           prompt: feedback
             ? `${prompt}\n\nTu respuesta anterior fue rechazada porque ${feedback}. Corrígela desde tus hechos; si al pensarlo bien tu postura es otra, cámbiala.`
             : prompt,
@@ -205,11 +229,10 @@ Alternativas: ${input.opciones.join(' | ')}`
         output: z.infer<typeof VERDICT>
         usage: { inputTokens?: number; outputTokens?: number }
       } = await limited(() =>
-        generateText({
-          model: model(),
+        ask({
           system: JUDGE,
-          abortSignal: input.signal,
-          output: Output.object({ schema: VERDICT }),
+          signal: input.signal,
+          schema: VERDICT,
           prompt: `Hechos de la persona:\n${tag(input.hechos)}\n\nPregunta: ${input.pregunta}\nAlternativas: ${input.opciones.join(' | ')}\n\nPostura: ${draft.postura}\nMotivo: ${draft.motivo}\nRazones: ${draft.razones.join(' ')}${draft.respaldo.length ? `\nRespaldo citado: ${draft.respaldo.map((i) => input.hechos[i].texto).join(' · ')}` : ''}`,
         }),
       )

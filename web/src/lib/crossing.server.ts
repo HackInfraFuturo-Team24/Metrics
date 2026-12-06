@@ -1,10 +1,8 @@
-import { anthropic } from '@ai-sdk/anthropic'
-import { generateText, Output } from 'ai'
 import type postgres from 'postgres'
 import { z } from 'zod'
 import { subqChoice } from './agents.server'
 import { readOnly } from './db.server'
-import { limited } from './reasons.server'
+import { ask, limited } from './reasons.server'
 import { availableSurveys } from './surveys.server'
 
 export const CROSS_SURVEYS = [
@@ -401,7 +399,7 @@ export async function calibrate(
     ]
       .filter(Boolean)
       .join(', ')
-  const ask = (state: string) => {
+  const choose = (state: string) => {
     call?.onCall?.()
     return subqChoice(state, sample.meta.pregunta, options, {
       signal: call?.signal,
@@ -409,18 +407,18 @@ export async function calibrate(
     }).catch(() => null)
   }
   const [plain, crossed] = await Promise.all([
-    Promise.all(people.map((p) => ask(`Persona de Santiago de Chile. Perfil: ${profile(p)}.`))),
+    Promise.all(people.map((p) => choose(`Persona de Santiago de Chile. Perfil: ${profile(p)}.`))),
     Promise.all(
       people.map((p) =>
         p.otras?.length
-          ? ask(
+          ? choose(
               `Persona de Santiago de Chile. Perfil: ${profile(p)}. Respondió: ${p.otras.map((o) => `«${o.pregunta}» → ${o.respuesta}`).join('; ')}.`,
             )
           : Promise.resolve(null),
       ),
     ),
   ])
-  const hits = (answers: Awaited<ReturnType<typeof ask>>[]) => {
+  const hits = (answers: Awaited<ReturnType<typeof choose>>[]) => {
     const scored = answers.flatMap((a, i) =>
       a ? [argmax(a.probabilities) === people[i].real] : [],
     )
@@ -476,11 +474,8 @@ export async function suggestValores(topic: string, chosen: Valor[], max = 8): P
   })
   const taken = new Set(chosen.map((v) => `${v.encuesta}:${v.variable}`))
   const { output } = await limited(() =>
-    generateText({
-      model: anthropic(process.env.CHAT_MODEL ?? 'claude-haiku-5-5'),
-      output: Output.object({
-        schema: z.object({ elegidas: z.array(z.number().int()) }),
-      }),
+    ask({
+      schema: z.object({ elegidas: z.array(z.number().int()) }),
       prompt: `Vamos a simular cómo reaccionan personas de Santiago a esto: ${topic}
 Cada persona simulada hereda las respuestas de una persona real parecida en estas encuestas. Elige hasta ${room} preguntas cuyas respuestas digan, para una persona concreta, si este cambio la toca y cómo lo vería: si usa lo que cambia, cuánto gasta o tarda, qué opina del tema o de algo muy cercano. Prefiere preguntas sobre su conducta y su situación antes que opiniones generales. No elijas sexo, edad, educación ni comuna. Devuelve solo los números.
 

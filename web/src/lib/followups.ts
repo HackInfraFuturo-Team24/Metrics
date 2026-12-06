@@ -1,8 +1,6 @@
-import { anthropic } from '@ai-sdk/anthropic'
 import { createServerFn } from '@tanstack/react-start'
-import { generateText, Output } from 'ai'
 import { z } from 'zod'
-import { limited } from './reasons.server'
+import { ask, limited } from './reasons.server'
 
 const input = z.object({
   pregunta: z.string().max(2000),
@@ -16,13 +14,10 @@ export const getFollowUps = createServerFn({ method: 'POST' })
   .validator(input)
   .handler(async ({ data }): Promise<FollowUps> => {
     const { output } = await limited(() =>
-      generateText({
-        model: anthropic(process.env.CHAT_MODEL ?? 'claude-haiku-5-5'),
-        output: Output.object({
-          schema: z.object({
-            seguimientos: z.array(z.string()).max(3),
-            variantes: z.array(z.string()).max(3),
-          }),
+      ask({
+        schema: z.object({
+          seguimientos: z.array(z.string()).max(3),
+          variantes: z.array(z.string()).max(3),
         }),
         prompt: `Metrics es un chat que responde «¿qué pasa si…?» sobre Santiago de Chile con encuestas reales (CEP, ENMA, ENUSC, INJUV, EBS, CASEN), datos del territorio (colegios, salud, paraderos, proyectos, acuíferos) y simulaciones de vecinos.
 
