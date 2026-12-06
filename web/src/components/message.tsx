@@ -186,7 +186,7 @@ export function Message({
           title="Fuentes web consultadas"
           content={
             <>
-              <p className="muted small">No verificadas por Metrics: revisa cada enlace.</p>
+              <p className="muted small">No verificadas por Agora: revisa cada enlace.</p>
               <ul className="places small">
                 {flow.sources.map((s) => (
                   <li key={s.url}>

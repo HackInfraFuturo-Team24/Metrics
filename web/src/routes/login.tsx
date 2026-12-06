@@ -16,7 +16,7 @@ function Login() {
 
   return (
     <main className="login">
-      <span className="brand">Metrics</span>
+      <span className="brand">Agora</span>
       <h1>Entra con GitHub</h1>
       <p className="muted">
         Por ahora solo pueden entrar miembros de la organización {GITHUB_ORG}.

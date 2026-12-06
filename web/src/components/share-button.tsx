@@ -38,7 +38,7 @@ export function ShareButton({
       className="share-button"
       data-state={state}
       disabled={disabled || !messages.length || state === 'saving'}
-      title="Guarda esta conversación y copia un enlace de solo lectura (lo abre quien tenga acceso a Metrics)"
+      title="Guarda esta conversación y copia un enlace de solo lectura (lo abre quien tenga acceso a Agora)"
       onClick={() => void share()}
     >
       {LABEL[state]}

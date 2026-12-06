@@ -19,7 +19,7 @@ export const getFollowUps = createServerFn({ method: 'POST' })
           seguimientos: z.array(z.string()).max(3),
           variantes: z.array(z.string()).max(3),
         }),
-        prompt: `Metrics es un chat que responde «¿qué pasa si…?» sobre Santiago de Chile con encuestas reales (CEP, ENMA, ENUSC, INJUV, EBS, CASEN), datos del territorio (colegios, salud, paraderos, proyectos, acuíferos) y simulaciones de vecinos.
+        prompt: `Agora es un chat que responde «¿qué pasa si…?» sobre Santiago de Chile con encuestas reales (CEP, ENMA, ENUSC, INJUV, EBS, CASEN), datos del territorio (colegios, salud, paraderos, proyectos, acuíferos) y simulaciones de vecinos.
 
 La persona preguntó: ${data.pregunta}
 El chat respondió: ${data.respuesta}

@@ -21,7 +21,7 @@ function SharedChat() {
         <div className={inspecting ? 'workspace with-inspector' : 'workspace'}>
           <header className="topbar">
             <a className="brand" href="/">
-              Metrics
+              Agora
             </a>
             <span className="tag">
               {shared

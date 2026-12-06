@@ -128,7 +128,7 @@ function Home() {
       {(inspecting) => (
         <div className={inspecting ? 'workspace with-inspector' : 'workspace'}>
           <header className="topbar">
-            <span className="brand">Metrics</span>
+            <span className="brand">Agora</span>
             <Button
               className="hitl-toggle"
               data-active={hitl || undefined}
