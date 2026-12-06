@@ -36,7 +36,7 @@ Individual, anonymous answers from official surveys. These are the inputs for th
 | Table | Survey (publisher) | Year | People | Commune? | What it adds | Read as text with |
 |---|---|---|---|---|---|---|
 | `casen_personas` | CASEN (Ministerio de Desarrollo Social y Familia) | 2024 | 32,165 adults (18+), RM | Yes, 52 | Socioeconomic profile (income decile, poverty, education, work, health insurance, nationality) and **neighborhood conditions**: distance to transit, schools, health centers and shops; drugs, fights, shootings, noise, garbage and pollution seen near home; participation in organizations; discrimination for where they live | `casen_personas_texto` |
-| `enusc_respuestas` | ENUSC, national urban public-safety survey (INE) | 2024 | 5,431 respondents, RM | No | How safe people feel in 16 places, including **"plazas o parques de su barrio"** and **"centros comerciales o malls"**; whether crime rose in their country, commune and neighborhood; where they get that opinion; neighborhood disorder (garbage, street drinking, gangs) | `enusc_respuestas_etiquetadas` |
+| `enusc_respuestas` | ENUSC, national urban public-safety survey (INE) | 2024 and 2025 | 2024: 5,431 · **2025: 15,685 in 42 communes**, RM. Filter by `anio` | 2025 only (`comuna`, `ponderador_comunal`) | How safe people feel in 16 places, including **"plazas o parques de su barrio"** and **"centros comerciales o malls"**; whether crime rose in their country, commune and neighborhood; where they get that opinion; neighborhood disorder (garbage, street drinking, gangs) | `enusc_respuestas_etiquetadas` |
 | `ebs_personas` | Encuesta de Bienestar Social (Ministerio de Desarrollo Social y Familia) | 2023 | 1,633 adults, RM | No | **How often they visit plazas and parks** and how safe they feel there; satisfaction with life, housing, the environment and safety of their commune; trust in the municipality, police, government; membership in neighborhood councils; protests and political posts online | `ebs_personas_texto` |
 | `injuv_respuestas` | Encuesta Nacional de Juventudes (INJUV) | 2025 | 2,364 (2,142 aged 15–29, 222 aged 30–59), RM | Yes, 41 | Happiness and satisfaction, outlook for themselves and the country, trust, membership in organizations, and **whether they took part in a citizen consultation** in the last year | `injuv_respuestas_etiquetadas` |
 | `cep_respuestas` | Encuesta CEP de opinión pública (Centro de Estudios Públicos), waves 93, 94, 95 and 96 | 2025–2026 | 5,683 nationwide, **2,299 in the RM** | No (region, GSE) | National priorities, trust in institutions, evaluation of the government, political identity; four waves show how opinion moves over a year. Filter by the `encuesta` column | `cep_respuestas_etiquetadas` |
@@ -46,7 +46,7 @@ Dictionaries: `casen_variables`, `enusc_variables`, `ebs_variables`, `injuv_vari
 
 Caveats:
 - CASEN is not representative at commune level (the ministry warns about it); use communes to build profiles, not to claim "X % of a commune thinks…".
-- CEP, ENUSC and EBS only identify the region. ENUSC and EBS have no commune in their public files.
+- CEP and EBS only identify the region. ENUSC has the commune from 2025 on (the 2024 public file has none).
 - INJUV question texts are cut at about 80 characters because Stata files store no more; answer labels are complete.
 - Cite the publisher when showing results (CEP: *Estudio Nacional de Opinión Pública N°…*; ENUSC: INE, CC BY-SA 4.0).
 
@@ -91,9 +91,9 @@ where extensions.st_dwithin(c.geom::extensions.geography, p.g, 1000);
 
 ### How the data was loaded
 
-- Only the RM and the useful variables are uploaded; large files (CASEN is 1.6 GB, ENUSC 276 MB) are read locally and never stored whole. The database used about 122 MB of 500 MB on 2026-12-06.
-- `scripts/lib/comun.mjs` (batch upserts, ArcGIS paging, CSV/XLSX/ZIP readers, `registro_cargas` checks) and `scripts/lib/stata.mjs` (Stata `.dta` reader that can read selected columns and filter rows) have no dependencies; Node 20 or later is enough.
-- Not loaded yet: ENUSC 2025 (published only as an R `.rds` file) and the Encuesta de Calidad de Vida Urbana 2018 (SPSS/Stata with labels in a format still to be checked).
+- Only the RM and the useful variables are uploaded; large files (CASEN is 1.6 GB, ENUSC 276 MB) are read locally and never stored whole. The database used about 155 MB of 500 MB on 2026-12-06 (all tables, including teammates' census and croma tables).
+- `scripts/lib/comun.mjs` (batch upserts, ArcGIS paging, CSV/XLSX/ZIP readers, `registro_cargas` checks), `scripts/lib/stata.mjs` (Stata `.dta` reader that can read selected columns and filter rows) and `scripts/lib/rds.mjs` (R `.rds` reader with lazy columns and haven labels) have no dependencies; Node 20 or later is enough.
+- Not loaded yet: the Encuesta de Calidad de Vida Urbana 2018 (MINVU, SPSS/Stata).
 
 ## Interpreting results
 
