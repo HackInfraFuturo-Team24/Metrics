@@ -7,7 +7,9 @@ Chat con UI generativa sobre los datos de Supabase. Lee primero el `AGENTS.md` d
 - React 19 + TanStack Start (Vite, rutas por archivo en `src/routes/`). `src/routeTree.gen.ts` se genera solo: no lo edites.
 - AI SDK 7 (`ai`, `@ai-sdk/react`, `@ai-sdk/anthropic`). El chat usa Claude Haiku 5.5 con streaming: `ANTHROPIC_API_KEY` y `CHAT_MODEL` en el `.env` de la raíz. SubQ Snap (respuestas de encuesta) y la Batch API de Haiku (reacciones en texto libre) son para los agentes sintéticos, no para este chat.
 - UI SDK (`@ui-sdk/react`, componentes headless). Un import por componente, por ejemplo `@ui-sdk/react/button`. Sin Tailwind: los estilos están en `src/styles.css`, con los tokens `--ui-*`.
-- postgres.js con las variables `PG*`. `vite.config.ts` carga el `.env` de la raíz en `process.env`.
+- postgres.js sobre Hyperdrive (`env.HYPERDRIVE` de `cloudflare:workers`). En local la conexión sale de las `PG*` del `.env` de la raíz, que `vite.config.ts` carga en `process.env`.
+- Cloudflare Workers (`wrangler.jsonc`, `https://metrics.alex-pincheira06.workers.dev`). Los secrets del Worker están en `secrets.required`; en local se leen del `.env` de la raíz.
+- Login con Better Auth y GitHub, sin base: la sesión va en una cookie cifrada. Solo entran miembros activos de la org `HackInfraFuturo-Team24`, revisado en cada login (`src/lib/auth.server.ts`). El middleware de `src/start.ts` protege todo menos `/login` y `/api/auth/*`.
 - pnpm. Formato con oxfmt, lint con oxlint, reglas propias con ast-grep.
 
 ## Comandos
@@ -16,6 +18,9 @@ Chat con UI generativa sobre los datos de Supabase. Lee primero el `AGENTS.md` d
 pnpm dev          # http://localhost:3000
 pnpm check        # formato, oxlint, ast-grep, tests de reglas y tipos
 pnpm fmt          # formatea
+pnpm run deploy   # build y deploy al Worker (pnpm deploy, sin run, es otro comando de pnpm)
+pnpm secrets:push # sube las keys de los modelos del .env de la raíz al Worker
+pnpm cf-typegen   # regenera worker-configuration.d.ts después de cambiar wrangler.jsonc
 ```
 
 ## Cómo se arma el chat
@@ -33,6 +38,7 @@ Para agregar una tool: defínela en `tools.server.ts`, agrega su `case` en `mess
 - Los argumentos de las tools los elige el modelo. Los valores van como parámetros del template etiquetado `sql`, y los identificadores con `sql(nombre)`, validados contra `listTables()` o el registro de encuestas. Nunca `sql.unsafe` (regla `no-sql-unsafe`).
 - Los componentes importan solo tipos del servidor (`import type`). Regla: `db-only-on-server`.
 - API de AI SDK 7: `stopWhen: isStepCount(n)`, `inputSchema`, `createUIMessageStreamResponse` y `sendMessage` con `DefaultChatTransport`. Reglas: `ai-sdk-no-legacy-api` y `use-chat-no-legacy-input`.
+- Sin `useEffect` salvo que sincronice con algo fuera de React y no haya otra forma. Si hace falta, va con `// useEffect: <por qué>` justo encima. Regla: `no-use-effect`.
 - Diseño: blanco, grises neutros, botones negros, Inter. La referencia es dub.co, sin logo. El hover cambia un detalle, no mueve el contenedor.
 
 ## Errores conocidos

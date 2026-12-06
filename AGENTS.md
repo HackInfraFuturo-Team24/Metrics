@@ -38,4 +38,4 @@ El objetivo es que el mismo error no se repita. Al corregir un error de un agent
 
 ## Errores conocidos
 
-- `web/` se conecta a Supabase con las variables `PG*`, por el pooler de sesión y solo para leer. Los scripts de carga usan la API (`SUPABASE_*`). No mezcles: la app no necesita las llaves de la API.
+- `web/` lee Supabase por Hyperdrive (binding `HYPERDRIVE`): un Worker no confía en la CA de Supabase y falla con `TLS_HANDSHAKE_FAILED` si abre el socket directo. En local, `vite.config.ts` arma la conexión de Hyperdrive con las `PG*` del `.env`. Los scripts de carga usan la API (`SUPABASE_*`). No mezcles: la app no necesita las llaves de la API.
