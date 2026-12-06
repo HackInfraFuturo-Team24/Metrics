@@ -151,6 +151,33 @@ where archivo = 'data/mvp/activity_points.csv' and atributos->>'cut' = '13123';
 
 Run `uv run --script scripts/cargar_santiago.py ../platanus-hack-26-cl-team-14` with the PostgreSQL settings in the root `.env`. Add `--dry-run` to inventory and parse the pinned files without connecting to Supabase. An unchanged rerun verifies the existing data instead of rewriting it. The import reads the checked-in data and selected source notes, not upstream downloads mentioned in those notes, untracked files, or application code and media.
 
+### Querying the Team24 PostgreSQL deployment
+
+The `santiago` schema in `metrics_mejorada` is a separate deployment from the Supabase snapshot above. It has 32 layer views exposing 160,720 rows with named columns, source references, and geometry where available. These are ordinary views over `santiago.registros`, not duplicate tables. Agents should start with the views and use `santiago.fuentes` to check provenance. For example:
+
+```sql
+-- Discover layers without inspecting the raw archive or JSON.
+select table_name from information_schema.views
+where table_schema = 'santiago' order by table_name;
+
+-- Find named places, then check for exact OpenStreetMap matches.
+select place_id, name, comuna, latitude, longitude
+from santiago.named_places where place_id in ('mut', 'costanera_center');
+
+select place_id, activity_osm_id, match_status
+from santiago.named_place_activity_matches
+where place_id in ('mut', 'costanera_center');
+
+-- Browse activity points in Providencia.
+select name, kind, latitude, longitude, source_file
+from santiago.activity_points where cut = '13123'
+order by source_row limit 20;
+```
+
+MUT matches an activity point by its exact OSM ID and has a separate `santiago.mut_parts` view for the podium and four towers. Costanera Center is in `santiago.named_places`, but has no exact OSM match in `santiago.activity_points`; similarly named records are not automatically linked. These layers describe places and their surroundings, not public opinion about them.
+
+The deployment catalogs 237 files, 205 of which are archive-only. `santiago.archivos` stores the payloads in 810 ordered chunks, without gzip; `santiago.fuentes` holds the checksums and sizes of the stored payloads. Join both by `archivo`, and concatenate `contenido` in `parte` order to reconstruct a file. The historical Supabase import verifier expects the original compressed snapshot and does not verify this deployment's archive layout or views.
+
 ## Interpreting results
 
 Simulated responses are model outputs, not evidence of what residents think or how they would vote. Matching a demographic distribution does not establish that the panel's opinions are representative. Use the results to refine survey questions and identify topics to raise in a real consultation, not as a substitute for one.
