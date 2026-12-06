@@ -59,8 +59,13 @@ export function BuildingView({ output }: { output: ToolOutput<'mostrarEdificio'>
         <b>{output.nombre}</b>
         {output.direccion && <span className="muted small">{output.direccion}</span>}
       </header>
-      <div className="bld-stage" key={`${etapa}-${at ?? 'hoy'}`}>
-        <StageSvg etapa={etapa} pisos={pisos} label={`${output.nombre}: ${ETAPA_LABEL[etapa]}`} />
+      <div className="bld-stage">
+        <StageSvg
+          key={etapa}
+          etapa={etapa}
+          pisos={pisos}
+          label={`${output.nombre}: ${ETAPA_LABEL[etapa]}`}
+        />
         <div className="bld-caption">
           <b>{hito ? `${hito.fecha} · ${ETAPA_LABEL[etapa]}` : `Hoy · ${ETAPA_LABEL[etapa]}`}</b>
           <span className="muted small">{hito ? hito.texto : output.por_que}</span>

@@ -137,10 +137,26 @@ export function SimMap({
     const [px, py] = project(x, y)
     return [clamp(px, EDGE_X), clamp(py, EDGE_Y)] as const
   }
-  const outside = puntos.filter((p) => {
+  const isFar = (p: { x: number; y: number }) => {
     const [px, py] = project(p.x, p.y)
     return Math.abs(px) > EDGE_X || Math.abs(py) > EDGE_Y
-  }).length
+  }
+  const farIds = new Set(puntos.filter(isFar).map((p) => p.id))
+  const outside = farIds.size
+  // Far agents are counted but not drawn: stacked on the edge they read as a wall of dots in the wrong place.
+  const farSides = [...farIds].reduce<Map<string, { n: number; x: number; y: number }>>(
+    (sides, id) => {
+      const p = puntos.find((q) => q.id === id)!
+      const [px, py] = project(p.x, p.y)
+      const side =
+        Math.abs(px) / EDGE_X >= Math.abs(py) / EDGE_Y ? (px < 0 ? '←' : '→') : py < 0 ? '↑' : '↓'
+      const prev = sides.get(side) ?? { n: 0, x: 0, y: 0 }
+      const [cx, cy] = at(p.x, p.y)
+      sides.set(side, { n: prev.n + 1, x: prev.x + cx, y: prev.y + cy })
+      return sides
+    },
+    new Map(),
+  )
   const byId = new Map(explicados.map((e) => [e.id, e]))
   const done = output.fase === 'lista'
   const talked =
@@ -268,7 +284,7 @@ export function SimMap({
                 {arcs.map((a, i) => {
                   const from = puntos.find((p) => p.id === a.from.id)
                   const to = puntos.find((p) => p.id === a.to.id)
-                  if (!from || !to) return null
+                  if (!from || !to || farIds.has(from.id) || farIds.has(to.id)) return null
                   const [x1, y1] = at(from.x, from.y)
                   const [x2, y2] = at(to.x, to.y)
                   const mx = (x1 + x2) / 2 - (y2 - y1) * 0.25
@@ -293,7 +309,18 @@ export function SimMap({
                   )
                 })}
               </g>
+              {[...farSides].map(([side, f]) => {
+                const x = (f.x / f.n) * 0.94
+                const y = (f.y / f.n) * 0.94
+                const anchor = side === '←' ? 'start' : side === '→' ? 'end' : 'middle'
+                return (
+                  <text key={side} className="map-far" x={x} y={y} textAnchor={anchor}>
+                    {side === '→' ? `${f.n} más lejos ${side}` : `${side} ${f.n} más lejos`}
+                  </text>
+                )
+              })}
               {puntos.map((p) => {
+                if (farIds.has(p.id)) return null
                 const [x, y] = at(p.x, p.y)
                 const stance = stanceAt(p.id, p.postura)
                 const ready = stance !== null
@@ -370,7 +397,7 @@ export function SimMap({
       </div>
       {talked && <Conversation output={output} round={shown} onSelect={onSelect} />}
       <figcaption className="muted small">
-        {`Manzanas reales del censo, todo a escala: cada punto está en la manzana del agente${outside ? `; ${outside} ${outside === 1 ? 'agente vive' : 'agentes viven'} más lejos y ${outside === 1 ? 'queda' : 'quedan'} en el borde` : ''}.`}{' '}
+        {`Manzanas reales del censo, todo a escala: cada punto está en la manzana del agente${outside ? `; ${outside} ${outside === 1 ? 'agente vive' : 'agentes viven'} más lejos: ${outside === 1 ? 'se cuenta' : 'se cuentan'} en los anillos, pero no ${outside === 1 ? 'se dibuja' : 'se dibujan'}` : ''}.`}{' '}
         El color de cada anillo es la postura que más se repite en él. Los puntos con borde explican
         su postura: tócalos.
       </figcaption>
