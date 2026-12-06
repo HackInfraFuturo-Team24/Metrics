@@ -50,4 +50,5 @@ Para agregar una tool: defínela en `tools.server.ts`, agrega su `case` en `mess
 - `anthropic.tools.webSearch_20260318` falla con Haiku 5.5 (`invalid_tool_input` en cada búsqueda). Usa `webSearch_20250305` y `webFetch_20250910` hasta probar la versión nueva con un script.
 - Con `fetch_types: false`, postgres.js vuelve a codificar un `JSON.stringify(x)` que lleva `::jsonb`, y la base recibe un string. Pasa el valor con `sql.json(x)`.
 - Con 64 llamadas simultáneas a Haiku, la API responde «Number of concurrent requests … exceeded your organization's limit» y los agentes quedan sin razonar. Toda llamada a Haiku de la simulación pasa por `limited()` de `src/lib/reasons.server.ts` (20 a la vez, con reintento).
+- Un parámetro suelto dentro de `jsonb_build_object` (que acepta cualquier tipo) falla con «could not determine data type of parameter $N». Castéalo, por ejemplo con `::text`. Pasó al cruzar la encuesta MINVU, que no tiene edición.
 - Un plugin de remark que envuelve texto en nodos nuevos no debe volver a recorrer esos nodos: el resaltado de cifras entró en recursión infinita. Lo cubre `tests/figures.test.mjs`; `pnpm check` corre `tests/`.

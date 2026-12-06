@@ -279,7 +279,7 @@ export async function matchValues(valores: Valor[], targets: Target[]) {
         )
         select t.g,
                (select jsonb_agg(jsonb_build_object(
-                         'encuesta', ${spec.edition ? sql`${spec.label('')} || m.edicion` : sql`${spec.label('')}`},
+                         'encuesta', ${spec.edition ? sql`${spec.label('')} || m.edicion` : sql`${spec.label('')}::text`},
                          'pregunta', v.pregunta,
                          'respuesta', coalesce(v.etiquetas ->> (m.respuestas ->> x.var), m.respuestas ->> x.var)))
                 from jsonb_array_elements_text(${sql.json(variables)}) as x(var)
