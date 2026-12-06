@@ -67,8 +67,14 @@ export const tools = {
             fuente_url: string | null
           }[]
         >`
-          select * from (${questionsUnion(sql, surveys)}) q
+          select encuesta, variable, pregunta,
+                 string_agg(edicion, ', ' order by edicion) as edicion,
+                 (array_agg(etiquetas order by edicion desc))[1] as etiquetas,
+                 max(tabla_respuestas) as tabla_respuestas,
+                 (array_agg(fuente_url order by edicion desc))[1] as fuente_url
+          from (${questionsUnion(sql, surveys)}) q
           where translate(pregunta, ${ACCENTED}, ${PLAIN}) ilike all (${patterns.length ? patterns : [`%${fold(texto)}%`]})
+          group by encuesta, variable, pregunta
           limit 12`,
       )
       return { texto, preguntas }
