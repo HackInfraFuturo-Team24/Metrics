@@ -1,3 +1,12 @@
+import {
+  deriveSeed,
+  estimateHaikuCostUsd,
+  estimateSubqCostUsd,
+  mulberry32,
+  type SimEvent,
+  type SimEventKind,
+  type SimTelemetry,
+} from './agentic'
 import { subqChoice } from './agents.server'
 import {
   type Answer,
@@ -43,7 +52,7 @@ type Agent = {
   historia: string[]
 }
 
-function barabasiAlbert(n: number, m: number) {
+function barabasiAlbert(n: number, m: number, rng: () => number) {
   const links: number[][] = Array.from({ length: n }, () => [])
   const ends: number[] = []
   const link = (a: number, b: number) => {
@@ -54,7 +63,7 @@ function barabasiAlbert(n: number, m: number) {
   for (let a = 0; a <= Math.min(m, n - 1); a++) for (let b = 0; b < a; b++) link(a, b)
   for (let node = m + 1; node < n; node++) {
     const targets = new Set<number>()
-    while (targets.size < m) targets.add(ends[Math.floor(Math.random() * ends.length)])
+    while (targets.size < m) targets.add(ends[Math.floor(rng() * ends.length)])
     for (const target of targets) link(node, target)
   }
   return links
@@ -73,10 +82,10 @@ function draw(probabilities: Record<string, number>, quantile: number, options: 
   )
 }
 
-function sample<T>(items: T[], k: number): T[] {
+function sample<T>(items: T[], k: number, rng: () => number): T[] {
   const pool = [...items]
   for (let i = pool.length - 1; i > 0; i--) {
-    const j = Math.floor(Math.random() * (i + 1))
+    const j = Math.floor(rng() * (i + 1))
     ;[pool[i], pool[j]] = [pool[j], pool[i]]
   }
   return pool.slice(0, k)
@@ -152,6 +161,7 @@ async function matchCasen(targets: Target[]) {
         order by -ln(random()) / p.ponderador
         limit t.k
       ) e`,
+    20,
   )
 }
 
@@ -203,6 +213,7 @@ async function blocks(lat: number, lon: number, contraste: string | null) {
              or m.comuna = (select comuna from aqui)
              or (${contraste}::text is not null
                  and lower(translate(m.comuna, ${ACCENTED}, ${PLAIN})) = lower(translate(${contraste ?? ''}, ${ACCENTED}, ${PLAIN}))))`,
+    20,
   )
   const kx = 111_320 * Math.cos((lat * Math.PI) / 180)
   return rows.map((r) => {
@@ -585,9 +596,34 @@ export async function* simulateProject(input: {
   opciones?: string[]
   valores?: Valor[]
   calibrar?: boolean
+  semilla?: number
+  signal?: AbortSignal
 }) {
+  const startedAt = Date.now()
+  const seed =
+    input.semilla ??
+    deriveSeed(`${input.proyecto}|${input.comuna}|${input.lat ?? ''}|${input.lon ?? ''}`)
+  const rng = mulberry32(seed)
+  const eventos: SimEvent[] = []
+  const pushEvent = (
+    kind: SimEventKind,
+    label: string,
+    data?: Record<string, string | number | boolean | null>,
+  ) => {
+    eventos.push({ seq: eventos.length + 1, at: Date.now() - startedAt, kind, label, data })
+  }
+  let subqCalls = 0
+  let haikuCalls = 0
+  let haikuIn = 0
+  let haikuOut = 0
+  let retries = 0
+  let aborted = false
   const options: readonly string[] =
     input.opciones && input.opciones.length >= 2 ? input.opciones : STANCES
+  pushEvent('phase', 'Iniciando simulación y validando territorio', {
+    comuna: input.comuna,
+    semilla: seed,
+  })
   const comunas = await casenComunas()
   const spatial = input.lat !== undefined && input.lon !== undefined
   let comuna = comunas.find((c) => norm(c) === norm(input.comuna)) ?? null
@@ -609,8 +645,23 @@ export async function* simulateProject(input: {
     input.calibrar !== false && valores.length
       ? (async () => {
           const results: (Calibration | null)[] = []
-          for (const v of valores.slice(0, 4))
-            results.push(await calibrate(v, valores).catch(() => null))
+          for (const v of valores.slice(0, 4)) {
+            if (input.signal?.aborted) break
+            results.push(
+              await calibrate(v, valores, 80, {
+                signal: input.signal,
+                onCall: () => {
+                  subqCalls++
+                },
+                onRetry: () => {
+                  retries++
+                },
+              }).catch(() => null),
+            )
+          }
+          pushEvent('calibration_done', 'Calibración del tema finalizada', {
+            variables: results.filter(Boolean).length,
+          })
           return results
         })()
       : null
@@ -652,6 +703,15 @@ export async function* simulateProject(input: {
     yield { error: 'No hay personas de la CASEN para armar el panel.' }
     return
   }
+  pushEvent(
+    'panel_sampled',
+    `Panel armado con ${people.length} agentes en ${groups.length} grupos`,
+    {
+      agentes: people.length,
+      grupos: groups.length,
+      espacial: spatial,
+    },
+  )
 
   let crossError: string | null = null
   const matched = valores.length
@@ -663,6 +723,15 @@ export async function* simulateProject(input: {
         return people.map(() => [] as Answer[])
       })
     : people.map(() => [] as Answer[])
+  if (valores.length) {
+    pushEvent(
+      'values_matched',
+      crossError
+        ? 'Cruce de encuestas con error parcial'
+        : `Emparejados ${matched.filter((m) => m.length > 0).length} de ${people.length} agentes con encuestas`,
+      { variables: valores.length, con_valores: matched.filter((m) => m.length > 0).length },
+    )
+  }
   const agents: Agent[] = people.map((person, id) => ({
     ...person,
     id,
@@ -674,10 +743,10 @@ export async function* simulateProject(input: {
   }))
   for (const group of groups) {
     const members = agents.filter((a) => a.grupo === group.id)
-    const network = barabasiAlbert(members.length, Math.min(2, members.length - 1))
+    const network = barabasiAlbert(members.length, Math.min(2, members.length - 1), rng)
     members.forEach((agent, i) => (agent.vecinos = network[i].map((j) => members[j].id)))
   }
-  const quantiles = agents.map(() => Math.random())
+  const quantiles = agents.map(() => rng())
   const steps: Step[][] = agents.map(() => [])
   const explained = agents.map((a) => a.id)
   let razonados = 0
@@ -725,6 +794,19 @@ export async function* simulateProject(input: {
   const subqInitial = new Map<number, string>()
   let calibracion: (Calibration | null)[] | null = null
   calibration?.then((c) => (calibracion = c))
+  const buildTelemetry = (done: number): SimTelemetry => ({
+    semilla: seed,
+    duracion_ms: Date.now() - startedAt,
+    llamadas_subq: subqCalls,
+    llamadas_haiku: haikuCalls,
+    reintentos: retries,
+    costo_estimado_usd:
+      Math.round(
+        (estimateSubqCostUsd(subqCalls) + estimateHaikuCostUsd(haikuIn, haikuOut)) * 10_000,
+      ) / 10_000,
+    cancelada: aborted,
+    sin_respuesta: done >= 0 ? agents.filter((a) => a.historia[done] === NO_MOTIVE).length : 0,
+  })
   const groupName = (id: GroupId) => groups.find((g) => g.id === id)?.nombre ?? id
   const snapshot = (done: number) => {
     const changed = (members: Agent[]) =>
@@ -735,7 +817,7 @@ export async function* simulateProject(input: {
       fase:
         done < 0
           ? ('panel' as const)
-          : done < input.rondas
+          : !aborted && done < input.rondas
             ? ('rondas' as const)
             : ('lista' as const),
       ronda: done,
@@ -834,6 +916,8 @@ export async function* simulateProject(input: {
           pasos: steps[id],
         })),
       referencias,
+      eventos: [...eventos],
+      telemetria: buildTelemetry(done),
     }
   }
 
@@ -845,8 +929,10 @@ export async function* simulateProject(input: {
   let settled = false
   explicando = true
   const reasoning = inParallel(explained, 20, async (id) => {
+    if (input.signal?.aborted) return
     const agent = agents[id]
     const facts = factsOf(agent)
+    haikuCalls++
     const r = await explain({
       hechos: facts,
       proyecto: input.proyecto,
@@ -854,6 +940,11 @@ export async function* simulateProject(input: {
       pregunta: question,
       opciones: [...options],
       exigirRespaldo: backing,
+      signal: input.signal,
+      onMetrics: (m) => {
+        haikuIn += m.inputTokens
+        haikuOut += m.outputTokens
+      },
     })
     const offset = facts.length - agent.valores.length
     agent.razonamiento = r
@@ -864,17 +955,33 @@ export async function* simulateProject(input: {
     razonados++
   }).finally(() => (settled = true))
   const subqFirst = Promise.all(
-    agents.map((agent) =>
-      subqChoice(base(agent, false), question, [...options]).catch(() => {
+    agents.map((agent) => {
+      subqCalls++
+      return subqChoice(base(agent, false), question, [...options], {
+        signal: input.signal,
+        onRetry: (attempt, status) => {
+          retries++
+          if (retries <= 8)
+            pushEvent('retry', `Reintento SubQ #${attempt} (HTTP ${status})`, { ronda: 0 })
+        },
+      }).catch(() => {
         failures++
         return null
-      }),
-    ),
+      })
+    }),
   )
   const reasoned = () => settled
   while (!reasoned()) {
+    if (input.signal?.aborted) break
     yield snapshot(0)
     await Promise.race([reasoning, new Promise((r) => setTimeout(r, 1500))])
+  }
+  if (input.signal?.aborted) {
+    aborted = true
+    explicando = false
+    pushEvent('aborted', 'Simulación cancelada en ronda 0', { ronda: 0 })
+    yield snapshot(0)
+    return
   }
   const first = await subqFirst
   first.forEach((answer, i) => {
@@ -887,10 +994,22 @@ export async function* simulateProject(input: {
     })
   })
   explicando = false
-  if (calibration && input.rondas === 0) await calibration
+  pushEvent('agents_explained', `${razonados} agentes evaluados con respaldo`, {
+    respaldados: agents.filter((a) => a.historia[0] !== NO_MOTIVE).length,
+    sin_respaldo: agents.filter((a) => a.historia[0] === NO_MOTIVE).length,
+  })
+  if (calibration && input.rondas === 0 && !input.signal?.aborted) await calibration
+  if (input.rondas === 0)
+    pushEvent('completed', 'Simulación completada (solo ronda 0)', { agentes: agents.length })
   yield snapshot(0)
 
   for (let round = 1; round <= input.rondas; round++) {
+    if (input.signal?.aborted) {
+      aborted = true
+      pushEvent('aborted', `Simulación cancelada antes de ronda ${round}`, { ronda: round })
+      yield snapshot(round - 1)
+      return
+    }
     const heard: string[][] = agents.map(() => [])
     const answers = await Promise.all(
       agents.map((agent) => {
@@ -900,6 +1019,7 @@ export async function* simulateProject(input: {
         const others = sample(
           agent.vecinos.filter((j) => agents[j].historia[round - 1] !== NO_MOTIVE),
           input.vecinos,
+          rng,
         )
         heard[agent.id] = others.map((j) => agents[j].historia[round - 1])
         const told = others
@@ -909,12 +1029,26 @@ export async function* simulateProject(input: {
           })
           .join('; ')
         if (told) state += ` Conversando con gente de tu entorno, escuchaste que ${told}.`
-        return subqChoice(state, question, [...options]).catch(() => {
+        subqCalls++
+        return subqChoice(state, question, [...options], {
+          signal: input.signal,
+          onRetry: (attempt, status) => {
+            retries++
+            if (retries <= 8)
+              pushEvent('retry', `Reintento SubQ #${attempt} (HTTP ${status})`, { ronda: round })
+          },
+        }).catch(() => {
           failures++
           return null
         })
       }),
     )
+    if (input.signal?.aborted) {
+      aborted = true
+      pushEvent('aborted', `Simulación cancelada en ronda ${round}`, { ronda: round })
+      yield snapshot(round - 1)
+      return
+    }
     answers.forEach((answer, i) => {
       const before = agents[i].historia[round - 1]
       const drawn = answer && draw(answer.probabilities, quantiles[i], options)
@@ -931,7 +1065,14 @@ export async function* simulateProject(input: {
         escucho: heardSummary(heard[i], options),
       })
     })
-    if (calibration && round === input.rondas) await calibration
+    pushEvent('round_completed', `Ronda ${round} completada`, { ronda: round, fallas: failures })
+    if (calibration && round === input.rondas && !input.signal?.aborted) await calibration
+    if (round === input.rondas) {
+      pushEvent('completed', 'Simulación completada', {
+        agentes: agents.length,
+        cambiaron: agents.filter((a) => a.historia[0] !== a.historia[round]).length,
+      })
+    }
     yield snapshot(round)
   }
 }
@@ -955,6 +1096,8 @@ export function summarizeForModel(output: ProjectSnapshot | { error: string } | 
     final: lastOf(output.rondas),
     cambiaron: output.cambiaron,
     fallas: output.fallas,
+    semilla: output.telemetria.semilla,
+    costo_estimado_usd: output.telemetria.costo_estimado_usd,
     grupos: output.grupos.map((g) => ({
       grupo: g.nombre,
       agentes: g.agentes,

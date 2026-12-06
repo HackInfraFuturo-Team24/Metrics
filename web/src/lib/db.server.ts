@@ -11,11 +11,15 @@ function connect() {
 
 // The model picks tool arguments, so every query runs read-only with a timeout.
 // Workers cannot reuse a socket across requests; Hyperdrive keeps the pool, so a connection per call is cheap.
-export async function readOnly<T>(run: (sql: postgres.TransactionSql) => Promise<T>): Promise<T> {
+export async function readOnly<T>(
+  run: (sql: postgres.TransactionSql) => Promise<T>,
+  timeoutSec = 8,
+): Promise<T> {
+  const clamped = Math.min(Math.max(Math.round(timeoutSec), 2), 25)
   const sql = connect()
   try {
     const result = await sql.begin('read only', async (tx) => {
-      await tx`set local statement_timeout = '8s'`
+      await tx`select set_config('statement_timeout', ${`${clamped}s`}, true)`
       return run(tx)
     })
     return result as T

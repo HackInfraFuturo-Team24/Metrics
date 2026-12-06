@@ -1,3 +1,10 @@
+import { useState } from 'react'
+import { DonutChart } from '#/components/agentic/donut-chart'
+import { ErrorNotice } from '#/components/agentic/error-notice'
+import { FilterChips } from '#/components/agentic/filter-chips'
+import { GroupedBar } from '#/components/agentic/grouped-bar'
+import { SimulationInsights } from '#/components/agentic/simulation-insights'
+import { SurveyBadge } from '#/components/agentic/survey-badge'
 import type { ToolOutput } from '#/lib/chat-types'
 import { Icon } from '../icons'
 import { InspectorButton, useInspector } from '../inspector'
@@ -53,7 +60,9 @@ export function QuestionsView({ output }: { output: ToolOutput<'buscarPreguntas'
       {output.preguntas.map((q) => (
         <li key={`${q.encuesta}-${q.edicion}-${q.variable}`}>
           <div className="question-head">
-            <span className="badge">{q.encuesta}</span>
+            <span className="badge">
+              <SurveyBadge label={q.encuesta} />
+            </span>
             <code>{q.variable}</code>
             {q.edicion && <span className="muted">{q.edicion}</span>}
             {!q.tabla_respuestas && <span className="muted">· sin microdatos</span>}
@@ -78,22 +87,33 @@ function Alternatives({ labels }: { labels: string[] }) {
 
 export function DistributionView({ output }: { output: ToolOutput<'distribucionRespuestas'> }) {
   const max = Math.max(...output.respuestas.map((r) => r.pct), 0.0001)
+  const useDonut = output.respuestas.length >= 2 && output.respuestas.length <= 6
   return (
     <div className="distribution">
       {output.pregunta && <p className="lede">{output.pregunta}</p>}
-      <ul>
-        {output.respuestas.map((r) => (
-          <li key={r.valor}>
-            <span>{r.valor}</span>
-            <span className="bar">
-              <i style={{ width: `${(r.pct / max) * 100}%` }} />
-            </span>
-            <em>{percent.format(r.pct)}</em>
-          </li>
-        ))}
-      </ul>
+      {useDonut ? (
+        <DonutChart
+          slices={output.respuestas.map((r) => ({ label: r.valor, value: r.pct }))}
+          totalLabel="respuestas"
+          totalDisplay={number.format(output.total)}
+          format={(v) => percent.format(v)}
+          ariaLabel={output.pregunta ?? `Distribución ${output.encuesta}`}
+        />
+      ) : (
+        <ul>
+          {output.respuestas.map((r) => (
+            <li key={r.valor}>
+              <span>{r.valor}</span>
+              <span className="bar">
+                <i style={{ width: `${(r.pct / max) * 100}%` }} />
+              </span>
+              <em>{percent.format(r.pct)}</em>
+            </li>
+          ))}
+        </ul>
+      )}
       <p className="muted small">
-        {output.encuesta}
+        <SurveyBadge label={output.encuesta} />
         {output.edicion ? ` ${output.edicion}` : ''}
         {output.comuna ? ` · ${output.comuna}` : ''} · {number.format(output.total)} respuestas ·{' '}
         {output.ponderada ? 'porcentajes ponderados' : 'sin ponderar'}{' '}
@@ -120,9 +140,17 @@ export function AquiferView({ output }: { output: ToolOutput<'acuiferoEnPunto'> 
           <b>{a.shac}</b>
           <span className="muted small">
             {a.cod_shac}
-            {a.resolucion_dga ? ` · Res. DGA ${a.resolucion_dga}` : ''}
+            {a.resolucion_dga ? ` · Res. inicial DGA ${a.resolucion_dga}` : ''}
             {a.fecha_resolucion ? ` (${a.fecha_resolucion})` : ''}
           </span>
+          {a.modificaciones ? (
+            <span className="muted small">Modificaciones: {a.modificaciones}</span>
+          ) : null}
+          {a.referencia || a.tipo_estudio ? (
+            <span className="muted small">
+              {[a.tipo_estudio, a.referencia].filter(Boolean).join(' · ')}
+            </span>
+          ) : null}
           <span className="muted small">
             {output.lugar ?? `${output.lat}, ${output.lon}`} <Source url={a.fuente_url} />
           </span>
@@ -133,7 +161,7 @@ export function AquiferView({ output }: { output: ToolOutput<'acuiferoEnPunto'> 
 }
 
 export function TableView({ output }: { output: ToolOutput<'consultarTabla'> }) {
-  if (output.error) return <p className="muted">{output.error}</p>
+  if (output.error) return <ErrorNotice raw={output.error} context="tool" />
   return (
     <div className="table-wrap">
       {output.descripcion && <p className="lede">{output.descripcion}</p>}
@@ -166,32 +194,60 @@ export function TableView({ output }: { output: ToolOutput<'consultarTabla'> }) 
 }
 
 export function ProjectsView({ output }: { output: ToolOutput<'buscarProyectos'> }) {
+  const [statuses, setStatuses] = useState<string[]>([])
   if (!output.proyectos.length) return <p className="muted">Sin proyectos con esos criterios.</p>
+  const counts = new Map<string, number>()
+  for (const p of output.proyectos) {
+    const key = p.estado_rca || 'Sin estado'
+    counts.set(key, (counts.get(key) ?? 0) + 1)
+  }
+  const statusOptions = [...counts.entries()].map(([value, count]) => ({
+    value,
+    label: value,
+    count,
+  }))
+  const showFilters = output.proyectos.length >= 4 && statusOptions.length >= 2
+  const selected = new Set(statuses)
+  const visible =
+    statuses.length === 0
+      ? output.proyectos
+      : output.proyectos.filter((p) => selected.has(p.estado_rca || 'Sin estado'))
   return (
-    <ul className="questions">
-      {output.proyectos.map((p) => (
-        <li key={`${p.nombre}-${p.fecha_rca}`}>
-          <div className="question-head">
-            {p.estado_rca && <span className="pill">{p.estado_rca}</span>}
-            {p.comunas && <span className="muted">{p.comunas}</span>}
-            {p.fecha_rca && <span className="muted">· RCA {p.fecha_rca}</span>}
-          </div>
-          <p>
-            <b>{p.nombre}</b>
-          </p>
-          <p className="muted small">
-            {[
-              p.titular,
-              p.tipologia,
-              p.inversion_usd ? `US$ ${number.format(p.inversion_usd)}` : null,
-            ]
-              .filter(Boolean)
-              .join(' · ')}{' '}
-            <Source url={p.fuente_url} />
-          </p>
-        </li>
-      ))}
-    </ul>
+    <div className="projects-view">
+      {showFilters ? (
+        <FilterChips
+          options={statusOptions}
+          value={statuses}
+          onValueChange={setStatuses}
+          all="Todos"
+          aria-label="Filtrar proyectos por estado RCA"
+        />
+      ) : null}
+      <ul className="questions">
+        {visible.map((p) => (
+          <li key={`${p.nombre}-${p.fecha_rca}`}>
+            <div className="question-head">
+              {p.estado_rca && <span className="pill">{p.estado_rca}</span>}
+              {p.comunas && <span className="muted">{p.comunas}</span>}
+              {p.fecha_rca && <span className="muted">· RCA {p.fecha_rca}</span>}
+            </div>
+            <p>
+              <b>{p.nombre}</b>
+            </p>
+            <p className="muted small">
+              {[
+                p.titular,
+                p.tipologia,
+                p.inversion_usd ? `US$ ${number.format(p.inversion_usd)}` : null,
+              ]
+                .filter(Boolean)
+                .join(' · ')}{' '}
+              <Source url={p.fuente_url} />
+            </p>
+          </li>
+        ))}
+      </ul>
+    </div>
   )
 }
 
@@ -234,7 +290,7 @@ export function SurroundingsView({ output }: { output: ToolOutput<'entornoDePunt
 }
 
 export function SimulationView({ output }: { output: ToolOutput<'simularPanel'> }) {
-  if (output.error || !output.opciones) return <p className="muted">{output.error}</p>
+  if (output.error || !output.opciones) return <ErrorNotice raw={output.error} context="sim" />
   const { opciones, ejemplos = [], fallas = [] } = output
   return (
     <div className="simulation">
@@ -243,34 +299,19 @@ export function SimulationView({ output }: { output: ToolOutput<'simularPanel'> 
         {output.agentes} agentes · aciertos {output.aciertos}/{output.respondieron}
       </p>
       <p className="muted small">{output.pregunta}</p>
-      <ul>
-        {opciones.map((o) => (
-          <li key={o.valor}>
-            <span>{o.valor}</span>
-            <span className="pair">
-              <span className="bar">
-                <i style={{ width: `${o.simulado * 100}%` }} />
-              </span>
-              <span className="bar real">
-                <i style={{ width: `${o.real * 100}%` }} />
-              </span>
-            </span>
-            <em>
-              {percent.format(o.simulado)}
-              <br />
-              <span className="muted">{percent.format(o.real)}</span>
-            </em>
-          </li>
-        ))}
-      </ul>
-      <p className="legend-row small">
-        <span>
-          <i className="swatch" /> Simulado
-        </span>
-        <span>
-          <i className="swatch real" /> Real (las mismas personas)
-        </span>
-      </p>
+      <GroupedBar
+        categories={opciones.map((o) => o.valor)}
+        series={[
+          { name: 'Simulado', values: opciones.map((o) => o.simulado), color: 'var(--brand)' },
+          {
+            name: 'Real (las mismas personas)',
+            values: opciones.map((o) => o.real),
+            color: 'color-mix(in srgb, var(--ink) 38%, var(--bg))',
+          },
+        ]}
+        showDelta
+        label={output.pregunta ?? 'Comparación simulado contra real'}
+      />
       {ejemplos.length > 0 && (
         <ul className="examples">
           {ejemplos.map((e) => (
@@ -283,7 +324,9 @@ export function SimulationView({ output }: { output: ToolOutput<'simularPanel'> 
           ))}
         </ul>
       )}
-      {fallas.length > 0 && <p className="tool-body error small">{fallas.join(' · ')}</p>}
+      {fallas.length > 0 && (
+        <ErrorNotice raw={fallas.join(' · ')} context="sim" tone="warn" compact />
+      )}
     </div>
   )
 }
@@ -409,11 +452,13 @@ function ProjectMap({
           })}
           {puntos.map((p) => {
             const [x, y] = toMap(p.x, p.y)
+            const ready = p.postura !== null
             const label = `${p.postura ?? 'Sin responder'} · ${Math.round(Math.hypot(p.x, p.y))} m`
             return p.explicado ? (
               <circle
                 key={p.id}
                 className={`map-dot explained${selected === p.id ? ' selected' : ''}`}
+                data-ready={ready || undefined}
                 cx={x}
                 cy={y}
                 r="4.6"
@@ -425,6 +470,7 @@ function ProjectMap({
               <circle
                 key={p.id}
                 className="map-dot"
+                data-ready={ready || undefined}
                 cx={x}
                 cy={y}
                 r="3"
@@ -463,15 +509,17 @@ function Progress({ output }: { output: Simulation }) {
           : `Ronda ${output.ronda} de ${output.rondasTotal} lista. Conversando…`
         : null
   if (!label) return null
+  const max = output.explicando ? Math.max(1, output.agentes) : Math.max(1, output.rondasTotal + 1)
+  const value = output.explicando ? (output.razonados ?? 0) : output.ronda + 1
+  const ratio = Math.min(1, Math.max(0.02, value / max))
   return (
     <output className="sim-progress">
       <span className="spinner" aria-hidden="true" />
       <span className="small">{label}</span>
-      {output.explicando ? (
-        <progress max={output.agentes} value={output.razonados ?? 0} />
-      ) : (
-        <progress max={output.rondasTotal + 1} value={output.ronda + 1} />
-      )}
+      <div className="sim-progress-track" aria-hidden="true">
+        <span className="sim-progress-fill" style={{ transform: `scaleX(${ratio})` }} />
+      </div>
+      <progress className="sr-only" max={max} value={value} />
     </output>
   )
 }
@@ -487,7 +535,7 @@ function Answers({ items }: { items: Explained['valores'] }) {
       {items.map((v) => (
         <li key={v.encuesta + v.pregunta}>
           <span className="muted">
-            {v.encuesta} · {v.pregunta}
+            <SurveyBadge label={v.encuesta} /> · {v.pregunta}
           </span>{' '}
           → <b>{v.respuesta}</b>
         </li>
@@ -507,6 +555,15 @@ function AgentCard({ agent, options }: { agent: Explained; options: string[] }) 
   const r = agent.razonamiento
   const stance = counted(agent)
   const last = agent.pasos.at(-1)?.postura
+  const locationFacts = agent.ubicacion
+    .split(/(?<=\.)\s+/)
+    .map((s) => s.trim())
+    .filter(Boolean)
+  const locationLower = agent.ubicacion.toLowerCase()
+  const extraFacts = (r.hechos ?? []).filter((fact) => {
+    const clean = fact.trim()
+    return clean.length > 0 && !locationLower.includes(clean.toLowerCase())
+  })
   return (
     <div className="agent-card">
       <div className="agent-stance">
@@ -542,38 +599,74 @@ function AgentCard({ agent, options }: { agent: Explained; options: string[] }) 
           ))}
         </ul>
         {r.cambiaria_si && (
-          <p className="muted small">
+          <p className="agent-change muted small">
             <b>Cambiaría si:</b> {r.cambiaria_si}
           </p>
         )}
       </section>
 
-      <section>
+      <section className="agent-section-divided">
         <h4 className="section-label">Quién es</h4>
-        <p className="small">
-          <b>{agent.perfil}</b> · {agent.grupo}
-        </p>
-        <p className="muted small">{agent.ubicacion}</p>
-        {/* Results saved before the fact list existed have no hechos. */}
-        {(r.hechos ?? []).length > 0 && (
-          <p className="muted small">Se basa en: {r.hechos.join(' · ')}</p>
+        <div className="agent-identity">
+          <b className="small">{agent.perfil}</b>
+          <span className="agent-ring-tag">{agent.grupo}</span>
+        </div>
+        {locationFacts.length > 0 && (
+          <ul className="agent-facts small">
+            {locationFacts.map((fact) => (
+              <li key={fact}>{fact}</li>
+            ))}
+          </ul>
+        )}
+        {extraFacts.length > 0 && (
+          <div className="agent-extra">
+            <span className="agent-sublabel">Perfil socioeconómico usado</span>
+            <ul className="agent-facts muted small">
+              {extraFacts.map((fact) => (
+                <li key={fact}>{fact}</li>
+              ))}
+            </ul>
+          </div>
         )}
       </section>
 
-      <section>
+      <section className="agent-section-divided">
         <h4 className="section-label">Comparación y conversación</h4>
-        <p className="muted small">
-          {agent.subq ? `SubQ, por su cuenta, había dicho «${agent.subq}». ` : ''}
-          {r.intentos > 1 && !r.rechazo ? `Pasó el filtro al intento ${r.intentos}. ` : ''}
-          {agent.pasos.length > 1 && last ? `Tras conversar: «${last}».` : ''}
-        </p>
+        <dl className="agent-compare small">
+          {agent.subq && (
+            <div>
+              <dt>SubQ independiente</dt>
+              <dd>
+                <b style={{ color: colorFor(agent.subq, options) }}>●</b> {agent.subq}
+              </dd>
+            </div>
+          )}
+          {agent.pasos.length > 1 && last && (
+            <div>
+              <dt>Tras conversar</dt>
+              <dd>
+                <b style={{ color: colorFor(last, options) }}>●</b> {last}
+              </dd>
+            </div>
+          )}
+          {r.intentos > 1 && !r.rechazo && (
+            <div>
+              <dt>Filtro de respaldo</dt>
+              <dd>Aprobado en intento {r.intentos}</dd>
+            </div>
+          )}
+        </dl>
         {agent.pasos.length > 1 && (
           <ol className="trajectory small">
             {agent.pasos.map((step, i) => (
-              <li key={i}>
-                <span className="muted">{i === 0 ? 'Inicio' : `R${i}`}</span>
-                {step.escucho && <span className="muted">escuchó {step.escucho} →</span>}
-                <b style={{ color: colorFor(step.postura, options) }}>●</b> {step.postura}
+              <li key={i} className="trajectory-step">
+                <div className="trajectory-head">
+                  <span className="trajectory-round">{i === 0 ? 'Inicio' : `Ronda ${i}`}</span>
+                  <span className="trajectory-stance">
+                    <b style={{ color: colorFor(step.postura, options) }}>●</b> {step.postura}
+                  </span>
+                </div>
+                {step.escucho && <p className="trajectory-heard muted">Escuchó: {step.escucho}</p>}
               </li>
             ))}
           </ol>
@@ -601,46 +694,50 @@ function CalibrationTable({ rows }: { rows: Simulation['calibracion'] }) {
   if (!rows.length) return null
   return (
     <div className="calibration">
-      <p className="sub small">
-        Calibración del tema: ¿el modelo acierta lo que respondieron personas reales con un perfil
-        como el de los agentes?
+      <p className="muted small cal-intro">
+        ¿El modelo acierta lo que respondieron personas reales con un perfil como el de los agentes?
       </p>
-      <table className="small">
-        <thead>
-          <tr>
-            <th>Pregunta real</th>
-            <th>Solo perfil</th>
-            <th>Perfil + otras respuestas</th>
-            <th>Responder lo más común</th>
-          </tr>
-        </thead>
-        <tbody>
-          {rows.map((r) => {
-            const best = Math.max(r.acierto_perfil ?? 0, r.acierto_con_valores ?? 0)
-            return (
-              <tr key={r.encuesta + r.variable}>
-                <td>
-                  {r.pregunta}
-                  <span className="muted">
-                    {' '}
-                    · {r.encuesta}, {r.personas} personas
+      <ul className="cal-list">
+        {rows.map((r) => {
+          const best = Math.max(r.acierto_perfil ?? 0, r.acierto_con_valores ?? 0)
+          const beats = r.base !== null && best > r.base
+          return (
+            <li key={r.encuesta + r.variable} className="cal-card">
+              <div className="cal-meta small">
+                <SurveyBadge label={r.encuesta} />
+                <span className="muted">· {r.personas} personas</span>
+                {r.base !== null ? (
+                  <span className={`cal-verdict ${beats ? 'ok' : 'warn'}`}>
+                    {beats ? 'Supera línea base' : 'No supera línea base'}
                   </span>
-                </td>
-                <td>{r.acierto_perfil === null ? '—' : percent.format(r.acierto_perfil)}</td>
-                <td>
-                  {r.acierto_con_valores === null ? '—' : percent.format(r.acierto_con_valores)}
-                </td>
-                <td className={r.base !== null && best <= r.base ? 'warn' : ''}>
-                  {r.base === null ? '—' : percent.format(r.base)}
-                </td>
-              </tr>
-            )
-          })}
-        </tbody>
-      </table>
-      <p className="muted small">
-        Si el acierto no supera «responder lo más común», el modelo no distingue a las personas en
-        este tema y los porcentajes de la simulación son orientativos.
+                ) : null}
+              </div>
+              <p className="cal-question small">{r.pregunta}</p>
+              <dl className="cal-metrics">
+                <div>
+                  <dt>Solo perfil</dt>
+                  <dd>{r.acierto_perfil === null ? '—' : percent.format(r.acierto_perfil)}</dd>
+                </div>
+                <div>
+                  <dt>Perfil + otras resp.</dt>
+                  <dd>
+                    {r.acierto_con_valores === null ? '—' : percent.format(r.acierto_con_valores)}
+                  </dd>
+                </div>
+                <div>
+                  <dt>Lo más común (base)</dt>
+                  <dd className={r.base !== null && !beats ? 'warn' : undefined}>
+                    {r.base === null ? '—' : percent.format(r.base)}
+                  </dd>
+                </div>
+              </dl>
+            </li>
+          )
+        })}
+      </ul>
+      <p className="muted small cal-note">
+        Si el acierto no supera «lo más común», el modelo no distingue a las personas en este tema y
+        los porcentajes de la simulación son orientativos.
       </p>
     </div>
   )
@@ -659,8 +756,40 @@ function Lead({ d, options }: { d?: Record<string, number>; options: string[] })
 
 function ExplainedList({ output }: { output: Simulation }) {
   const { open } = useInspector()
+  const [stances, setStances] = useState<string[]>([])
+  const [groups, setGroups] = useState<string[]>([])
+
+  const stanceCounts = new Map<string, number>()
+  const groupCounts = new Map<string, number>()
+  for (const e of output.explicados) {
+    const stance = counted(e)
+    stanceCounts.set(stance, (stanceCounts.get(stance) ?? 0) + 1)
+    groupCounts.set(e.grupo, (groupCounts.get(e.grupo) ?? 0) + 1)
+  }
+
+  const stanceOptions = [...stanceCounts.entries()].map(([value, count]) => ({
+    value,
+    label: value,
+    count,
+    dot: colorFor(value, output.opciones),
+  }))
+  const groupOptions = [...groupCounts.entries()].map(([value, count]) => ({
+    value,
+    label: value,
+    count,
+  }))
+
+  const stanceSet = new Set(stances)
+  const groupSet = new Set(groups)
+  const filtered = output.explicados.filter(
+    (e) =>
+      (stances.length === 0 || stanceSet.has(counted(e))) &&
+      (groups.length === 0 || groupSet.has(e.grupo)),
+  )
+  const isFiltered = stances.length > 0 || groups.length > 0
+
   return (
-    <>
+    <div className="explained-list">
       {output.coherencia !== null && (
         <p className="muted small">
           Los agentes de esta lista deciden y explican con Haiku. En la muestra, Haiku y SubQ
@@ -693,32 +822,65 @@ function ExplainedList({ output }: { output: Simulation }) {
           ))}
         </ul>
       )}
-      <ul className="examples">
-        {output.explicados.map((e) => (
-          <li key={e.id}>
-            <button
-              type="button"
-              className="agent-row"
-              onClick={() =>
-                open({
-                  key: `agent-${e.id}`,
-                  title: `${e.perfil} · ${e.grupo}`,
-                  content: <AgentCard agent={e} options={output.opciones} />,
-                })
-              }
-            >
-              <span className="muted small">
-                {e.grupo} · {e.perfil}
-              </span>
-              <span className="small">
-                <b style={{ color: colorFor(counted(e), output.opciones) }}>●</b> {counted(e)}:{' '}
-                {e.razonamiento.razones[0]}
-              </span>
-            </button>
-          </li>
-        ))}
-      </ul>
-    </>
+      {(stanceOptions.length >= 2 || groupOptions.length >= 2) && (
+        <div className="explained-filters">
+          {stanceOptions.length >= 2 ? (
+            <FilterChips
+              options={stanceOptions}
+              value={stances}
+              onValueChange={setStances}
+              all="Todas las posturas"
+              aria-label="Filtrar agentes por postura"
+            />
+          ) : null}
+          {groupOptions.length >= 2 ? (
+            <FilterChips
+              options={groupOptions}
+              value={groups}
+              onValueChange={setGroups}
+              multiple={false}
+              all="Todos los sectores"
+              clearLabel={false}
+              aria-label="Filtrar agentes por sector"
+            />
+          ) : null}
+          {isFiltered ? (
+            <p className="muted small explained-count">
+              Mostrando {filtered.length} de {output.explicados.length} agentes
+            </p>
+          ) : null}
+        </div>
+      )}
+      {filtered.length === 0 ? (
+        <p className="muted small">Ningún agente coincide con esa combinación de filtros.</p>
+      ) : (
+        <ul className="examples">
+          {filtered.map((e) => (
+            <li key={e.id}>
+              <button
+                type="button"
+                className="agent-row"
+                onClick={() =>
+                  open({
+                    key: `agent-${e.id}`,
+                    title: `${e.perfil} · ${e.grupo}`,
+                    content: <AgentCard agent={e} options={output.opciones} />,
+                  })
+                }
+              >
+                <span className="muted small">
+                  {e.grupo} · {e.perfil}
+                </span>
+                <span className="small">
+                  <b style={{ color: colorFor(counted(e), output.opciones) }}>●</b> {counted(e)}:{' '}
+                  {e.razonamiento.razones[0]}
+                </span>
+              </button>
+            </li>
+          ))}
+        </ul>
+      )}
+    </div>
   )
 }
 
@@ -806,7 +968,7 @@ function Method({ output }: { output: Simulation }) {
 
 export function ProjectSimulationView({ output }: { output: ToolOutput<'simularProyecto'> }) {
   const { open } = useInspector()
-  if (output.error !== null) return <p className="muted">{output.error}</p>
+  if (output.error !== null) return <ErrorNotice raw={output.error} context="sim" />
   const { grupos, puntos, explicados, referencias, opciones } = output
   const done = output.fase === 'lista'
   const conversed = output.rondasTotal > 0 && output.ronda > 0
@@ -832,29 +994,45 @@ export function ProjectSimulationView({ output }: { output: ToolOutput<'simularP
           <Icon name="agents" /> Haiku + SubQ
         </span>
       </header>
-      {done && (
-        <div className="sim-stats">
-          <span>
-            <span className="figure">
-              {output.agentes - (output.sin_motivo ?? 0)} de {output.agentes}
-            </span>{' '}
-            con respaldo de encuesta
-          </span>
-          {overall && (
+      <div className="sim-status-slot">
+        {done ? (
+          <div className="sim-stats">
             <span>
-              Más común: <Lead d={overall} options={opciones} />
+              <span className="figure">
+                {output.agentes - (output.sin_motivo ?? 0)} de {output.agentes}
+              </span>{' '}
+              con respaldo de encuesta
             </span>
-          )}
-        </div>
-      )}
+            {overall && (
+              <span>
+                Más común: <Lead d={overall} options={opciones} />
+              </span>
+            )}
+          </div>
+        ) : (
+          <Progress output={output} />
+        )}
+      </div>
       {output.valores.length > 0 && output.agentes_con_valores === 0 && (
-        <p className="tool-body error small">
-          El cruce con encuestas falló{output.error_cruce ? ` (${output.error_cruce})` : ''}: los
-          agentes usan solo su perfil CASEN.
-        </p>
+        <ErrorNotice raw={output.error_cruce} context="cross" />
       )}
-      <Progress output={output} />
-      {output.espacial && (
+      <SimulationInsights
+        fase={output.fase}
+        ronda={output.ronda}
+        rondasTotal={output.rondasTotal}
+        explicando={output.explicando}
+        opciones={opciones}
+        inicio={output.rondas[0]?.distribucion}
+        final={output.rondas[output.rondas.length - 1]?.distribucion}
+        cambiaron={output.cambiaron}
+        agentes={output.agentes}
+        conValores={output.agentes_con_valores}
+        valoresCount={output.valores?.length ?? 0}
+        calibrado={output.calibracion !== null}
+        eventos={output.eventos}
+        telemetria={output.telemetria}
+      />
+      {output.espacial ? (
         <ProjectMap
           puntos={puntos}
           mapa={output.mapa}
@@ -862,7 +1040,21 @@ export function ProjectSimulationView({ output }: { output: ToolOutput<'simularP
           selected={null}
           onSelect={openAgent}
         />
-      )}
+      ) : done && overall && opciones.length >= 2 && opciones.length <= 6 ? (
+        <DonutChart
+          slices={opciones
+            .map((stance) => ({
+              label: stance,
+              value: overall[stance] ?? 0,
+              color: paint(stance, opciones),
+            }))
+            .filter((s) => s.value > 0)}
+          totalLabel="agentes"
+          totalDisplay={number.format(output.agentes)}
+          format={(v) => percent.format(v)}
+          ariaLabel={`Distribución de posturas en ${output.comuna}`}
+        />
+      ) : null}
       <div className="rings">
         {grupos.map((g) => {
           const first = g.rondas[0]?.distribucion
@@ -960,7 +1152,7 @@ export function PlacesView({ output }: { output: ToolOutput<'buscarLugar'> }) {
 }
 
 export function GeocodeView({ output }: { output: ToolOutput<'geocodificar'> }) {
-  if (output.error) return <p className="tool-body error small">{output.error}</p>
+  if (output.error) return <ErrorNotice raw={output.error} context="tool" />
   if (!output.resultados.length)
     return <p className="muted">OpenStreetMap no encontró «{output.lugar}» en la RM.</p>
   return (
@@ -978,13 +1170,15 @@ export function GeocodeView({ output }: { output: ToolOutput<'geocodificar'> }) 
 }
 
 export function BacktestView({ output }: { output: ToolOutput<'validarConCasosReales'> }) {
-  if (output.error !== null) return <p className="muted">{output.error}</p>
+  if (output.error !== null) return <ErrorNotice raw={output.error} context="sim" />
   const { casos, resumen } = output
   return (
     <div className="project-sim">
       <p className="lede">
-        <span className="pill sim">Validación</span> {casos.length} votaciones reales ·{' '}
-        {output.agentes} agentes por caso · {output.rondas} rondas · SubQ Snap 1.3
+        <span className="pill sim">Validación</span>
+        {output.desde_cache ? <span className="pill positive">Desde caché</span> : null}{' '}
+        {casos.length} votaciones reales · {output.agentes} agentes por caso · {output.rondas}{' '}
+        rondas · SubQ Snap 1.3
       </p>
       {resumen.casos > 0 && (
         <div className="facts">
@@ -1022,22 +1216,43 @@ export function BacktestView({ output }: { output: ToolOutput<'validarConCasosRe
             <span className="muted small">
               Real · {c.fuente} <Source url={c.fuente_url} />
             </span>
-            <StanceBar distribucion={c.real} options={c.opciones} />
-            <span className="muted small">
-              Simulado
-              {!c.listo && c.ronda >= 0 ? ` (ronda ${c.ronda} de ${c.rondasTotal})` : ''}
-            </span>
-            <StanceBar distribucion={c.simulado ?? undefined} options={c.opciones} />
-            {c.error && <p className="tool-body error small">{c.error}</p>}
-            <p className="legend-row small">
-              {c.opciones.map((o) => (
-                <span key={o}>
-                  <i className="swatch" style={{ background: colorFor(o, c.opciones) }} /> {o}:{' '}
-                  {percent.format(c.real[o] ?? 0)} real
-                  {c.simulado ? ` · ${percent.format(c.simulado[o] ?? 0)} simulado` : ''}
+            {c.simulado ? (
+              <GroupedBar
+                categories={c.opciones}
+                series={[
+                  {
+                    name: 'Simulado',
+                    values: c.opciones.map((o) => c.simulado?.[o] ?? 0),
+                    color: 'var(--brand)',
+                  },
+                  {
+                    name: 'Real',
+                    values: c.opciones.map((o) => c.real[o] ?? 0),
+                    color: 'color-mix(in srgb, var(--ink) 38%, var(--bg))',
+                  },
+                ]}
+                showDelta
+                label={`${c.titulo}: simulado contra resultado real`}
+              />
+            ) : (
+              <>
+                <StanceBar distribucion={c.real} options={c.opciones} />
+                <span className="muted small">
+                  Simulado
+                  {!c.listo && c.ronda >= 0 ? ` (ronda ${c.ronda} de ${c.rondasTotal})` : ''}
                 </span>
-              ))}
-            </p>
+                <StanceBar distribucion={undefined} options={c.opciones} />
+                <p className="legend-row small">
+                  {c.opciones.map((o) => (
+                    <span key={o}>
+                      <i className="swatch" style={{ background: colorFor(o, c.opciones) }} /> {o}:{' '}
+                      {percent.format(c.real[o] ?? 0)} real
+                    </span>
+                  ))}
+                </p>
+              </>
+            )}
+            {c.error && <ErrorNotice raw={c.error} context="sim" compact />}
           </div>
         ))}
       </div>

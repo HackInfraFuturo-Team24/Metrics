@@ -5,14 +5,25 @@ import { z } from 'zod'
 import { subqChoice } from './agents.server'
 import { readOnly } from './db.server'
 import { limited } from './reasons.server'
+import { availableSurveys } from './surveys.server'
 
-export const CROSS_SURVEYS = ['CEP', 'ENMA', 'ENUSC', 'INJUV', 'EBS', 'CASEN'] as const
+export const CROSS_SURVEYS = [
+  'CEP',
+  'ENMA',
+  'ENUSC',
+  'INJUV',
+  'EBS',
+  'CASEN',
+  'ENCAVI',
+  'MINVU_EP',
+  'UDP',
+] as const
 export type CrossSurvey = (typeof CROSS_SURVEYS)[number]
 
 type Spec = {
   table: string
   variables: string
-  edition: string
+  edition: string | null
   rm: [column: string, value: string | number] | null
   comuna: string | null
   sexo: string | null
@@ -115,6 +126,45 @@ const SPECS: Record<CrossSurvey, Spec> = {
     transporte: null,
     label: (e) => `CASEN ${e}`,
   },
+  ENCAVI: {
+    table: 'encavi_personas',
+    variables: 'encavi_variables',
+    edition: 'anio',
+    rm: null,
+    comuna: 'comuna',
+    sexo: 'sexo',
+    edad: 'edad',
+    tramo: 'tramo_edad',
+    nivel: 'nivel_educacional',
+    transporte: null,
+    label: (e) => `ENCAVI ${e}`,
+  },
+  MINVU_EP: {
+    table: 'minvu_espacio_publico_respuestas',
+    variables: 'minvu_espacio_publico_variables',
+    edition: null,
+    rm: ['ciudad', 'Gran Santiago'],
+    comuna: null,
+    sexo: 'sexo',
+    edad: 'edad',
+    tramo: 'tramo_edad',
+    nivel: null,
+    transporte: null,
+    label: () => 'MINVU Espacio Público 2026',
+  },
+  UDP: {
+    table: 'udp_respuestas',
+    variables: 'udp_variables',
+    edition: 'encuesta',
+    rm: ['region_cod', 13],
+    comuna: null,
+    sexo: 'sexo',
+    edad: 'edad',
+    tramo: 'tramo_edad',
+    nivel: null,
+    transporte: null,
+    label: (e) => `UDP ${e}`,
+  },
 }
 
 const ACCENTED = 'áéíóúüñÁÉÍÓÚÜÑ'
@@ -150,7 +200,8 @@ function respondents(sql: postgres.TransactionSql, spec: Spec) {
         when r.${sql(spec.nivel)} ~* 'b[aá]sica|primaria|nunca|sin educ' then 'basica' end`
     : sql`null`
   return sql`
-    select r.id_persona::text as id_persona, r.${sql(spec.edition)}::text as edicion,
+    select r.id_persona::text as id_persona,
+           ${spec.edition ? sql`r.${sql(spec.edition)}::text` : sql`''::text`} as edicion,
            lower(translate(${col(spec.comuna)}::text, ${ACCENTED}, ${PLAIN})) as comuna,
            ${col(spec.comuna)}::text as comuna_texto, ${col(spec.sexo)}::text as sexo,
            ${ageMin} as emin, ${ageMax} as emax, ${nivel} as nivel,
@@ -173,9 +224,12 @@ export type Target = {
 
 // Each agent inherits the answers of one real respondent per survey. A respondent who travels like the agent (census) comes first, so the agent's own facts and its inherited answers don't contradict; then comuna, sex, age and education.
 export async function matchValues(valores: Valor[], targets: Target[]) {
+  const available = new Set(await availableSurveys())
   const bySurvey = new Map<CrossSurvey, string[]>()
-  for (const v of valores)
+  for (const v of valores) {
+    if (!available.has(v.encuesta)) continue
     bySurvey.set(v.encuesta, [...(bySurvey.get(v.encuesta) ?? []), v.variable])
+  }
   const answers: Answer[][] = targets.map(() => [])
   for (const [survey, variables] of bySurvey) {
     const spec = SPECS[survey]
@@ -191,11 +245,22 @@ export async function matchValues(valores: Valor[], targets: Target[]) {
       keys.set(key, [...(keys.get(key) ?? []), i])
     })
     const groups = [...keys.values()]
+    const targetComunas = [
+      ...new Set(targets.map((t) => foldComuna(t.comuna)).filter((c): c is string => Boolean(c))),
+    ]
+    // Cap candidate pool per survey while keeping matching-comuna respondents first so lateral joins stay under 8s.
     const rows = await readOnly(
       (sql) => sql<{ g: number; valores: Answer[] | null }[]>`
-        with r as materialized (
-          select * from (${respondents(sql, spec)}) a
-          where exists (select 1 from jsonb_array_elements_text(${sql.json(variables)}) as y(var) where a.respuestas ? y.var)
+        with latest as (
+          select ${spec.edition ? sql`max(${sql(spec.edition)})::text` : sql`null::text`} as edicion
+          from public.${sql(spec.table)}
+        ),
+        r as materialized (
+          select a.* from (${respondents(sql, spec)}) a, latest
+          where (latest.edicion is null or a.edicion = latest.edicion)
+            and exists (select 1 from jsonb_array_elements_text(${sql.json(variables)}) as y(var) where a.respuestas ? y.var)
+          order by ${spec.comuna && targetComunas.length ? sql`(a.comuna = any(${targetComunas})) desc,` : sql``} random()
+          limit 3500
         ),
         t as (
           select * from jsonb_to_recordset(${sql.json(
@@ -215,12 +280,12 @@ export async function matchValues(valores: Valor[], targets: Target[]) {
         )
         select t.g,
                (select jsonb_agg(jsonb_build_object(
-                         'encuesta', ${spec.label('')} || m.edicion,
+                         'encuesta', ${spec.edition ? sql`${spec.label('')} || m.edicion` : sql`${spec.label('')}`},
                          'pregunta', v.pregunta,
                          'respuesta', coalesce(v.etiquetas ->> (m.respuestas ->> x.var), m.respuestas ->> x.var)))
                 from jsonb_array_elements_text(${sql.json(variables)}) as x(var)
                 join public.${sql(spec.variables)} v
-                  on v.variable = x.var and v.${sql(spec.edition)}::text = m.edicion
+                  on v.variable = x.var ${spec.edition ? sql`and v.${sql(spec.edition)}::text = m.edicion` : sql``}
                 where m.respuestas ? x.var) as valores
         from t
         cross join lateral (
@@ -233,7 +298,12 @@ export async function matchValues(valores: Valor[], targets: Target[]) {
                    -ln(random()) / r.ponderador
           limit t.k
         ) m`,
-    )
+      16,
+    ).catch((err: unknown) => {
+      console.warn(`matchValues failed for ${survey}`, String(err).slice(0, 200))
+      return null
+    })
+    if (!rows) continue
     const byGroup = new Map<number, (Answer[] | null)[]>()
     for (const row of rows) byGroup.set(row.g, [...(byGroup.get(row.g) ?? []), row.valores])
     groups.forEach((list, g) => {
@@ -266,15 +336,19 @@ export async function calibrate(
   valor: Valor,
   others: Valor[],
   size = 80,
+  call?: { signal?: AbortSignal; onCall?: () => void; onRetry?: () => void },
 ): Promise<Calibration | null> {
+  if (call?.signal?.aborted) return null
+  if (!(await availableSurveys()).includes(valor.encuesta)) return null
   const spec = SPECS[valor.encuesta]
   const sample = await readOnly(async (sql) => {
     const [meta] = await sql<
       { pregunta: string; etiquetas: Record<string, string> | null; edicion: string }[]
     >`
-      select v.pregunta, v.etiquetas, v.${sql(spec.edition)}::text as edicion
+      select v.pregunta, v.etiquetas,
+             ${spec.edition ? sql`v.${sql(spec.edition)}::text` : sql`''::text`} as edicion
       from public.${sql(spec.variables)} v where v.variable = ${valor.variable}
-      order by v.${sql(spec.edition)} desc limit 1`
+      ${spec.edition ? sql`order by v.${sql(spec.edition)} desc` : sql``} limit 1`
     if (!meta) return null
     const rows = await sql<
       {
@@ -291,10 +365,10 @@ export async function calibrate(
              (select jsonb_agg(jsonb_build_object('pregunta', v.pregunta,
                        'respuesta', coalesce(v.etiquetas ->> (r.respuestas ->> x.var), r.respuestas ->> x.var)))
               from jsonb_array_elements_text(${sql.json(others.filter((o) => o.encuesta === valor.encuesta && o.variable !== valor.variable).map((o) => o.variable))}) as x(var)
-              join public.${sql(spec.variables)} v on v.variable = x.var and v.${sql(spec.edition)}::text = r.edicion
+              join public.${sql(spec.variables)} v on v.variable = x.var ${spec.edition ? sql`and v.${sql(spec.edition)}::text = r.edicion` : sql``}
               where r.respuestas ? x.var) as otras
       from r
-      where r.respuestas ? ${valor.variable} and r.edicion = ${meta.edicion}
+      where r.respuestas ? ${valor.variable} ${spec.edition ? sql`and r.edicion = ${meta.edicion}` : sql``}
       order by -ln(random()) / r.ponderador
       limit ${size}`
     return { meta, rows }
@@ -317,7 +391,13 @@ export async function calibrate(
     ]
       .filter(Boolean)
       .join(', ')
-  const ask = (state: string) => subqChoice(state, sample.meta.pregunta, options).catch(() => null)
+  const ask = (state: string) => {
+    call?.onCall?.()
+    return subqChoice(state, sample.meta.pregunta, options, {
+      signal: call?.signal,
+      onRetry: () => call?.onRetry?.(),
+    }).catch(() => null)
+  }
   const [plain, crossed] = await Promise.all([
     Promise.all(people.map((p) => ask(`Persona de Santiago de Chile. Perfil: ${profile(p)}.`))),
     Promise.all(
@@ -365,14 +445,21 @@ export async function calibrate(
 export async function suggestValores(topic: string, chosen: Valor[], max = 8): Promise<Valor[]> {
   const room = max - chosen.length
   if (room <= 0) return []
+  const available = new Set(await availableSurveys())
+  const surveys = CROSS_SURVEYS.filter((s) => available.has(s))
   const catalog = await readOnly(async (sql) => {
     const out: { encuesta: CrossSurvey; variable: string; pregunta: string }[] = []
-    for (const survey of CROSS_SURVEYS) {
+    for (const survey of surveys) {
       const spec = SPECS[survey]
-      const rows = await sql<{ variable: string; pregunta: string }[]>`
-        select distinct on (variable) variable, pregunta from public.${sql(spec.variables)}
-        where pregunta is not null and pregunta <> ''
-        order by variable, ${sql(spec.edition)}::text desc`
+      const rows = spec.edition
+        ? await sql<{ variable: string; pregunta: string }[]>`
+            select distinct on (variable) variable, pregunta from public.${sql(spec.variables)}
+            where pregunta is not null and pregunta <> ''
+            order by variable, ${sql(spec.edition)}::text desc`
+        : await sql<{ variable: string; pregunta: string }[]>`
+            select variable, pregunta from public.${sql(spec.variables)}
+            where pregunta is not null and pregunta <> ''
+            order by variable`
       out.push(...rows.map((r) => ({ encuesta: survey, ...r })))
     }
     return out

@@ -19,7 +19,12 @@ export function ToolView({ part }: { part: ToolPart }) {
   if (part.state === 'output-error') return null
   if (part.state !== 'output-available')
     return (
-      <div className="tool-skeleton" aria-busy="true" aria-label="Cargando resultado">
+      <div
+        className="tool-skeleton"
+        data-tool={part.type.slice(5)}
+        aria-busy="true"
+        aria-label="Cargando resultado"
+      >
         <span />
         <span />
         <span />

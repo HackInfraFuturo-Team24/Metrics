@@ -1,3 +1,4 @@
+import { ErrorNotice } from '#/components/agentic/error-notice'
 import type { ToolOutput } from '#/lib/chat-types'
 
 const number = new Intl.NumberFormat('es-CL')
@@ -27,7 +28,7 @@ export function FilesView({ output }: { output: ToolOutput<'buscarArchivos'> }) 
 }
 
 export function FileView({ output }: { output: ToolOutput<'leerArchivo'> }) {
-  if (output.error) return <p className="muted">{output.error}</p>
+  if (output.error) return <ErrorNotice raw={output.error} context="tool" />
   return (
     <div className="table-wrap">
       {output.texto !== null ? (

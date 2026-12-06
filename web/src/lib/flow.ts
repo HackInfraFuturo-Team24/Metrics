@@ -3,7 +3,7 @@ import type { ChatPart, ChatTools } from './chat-types'
 export type ToolName = keyof ChatTools
 export type ToolPart = Extract<ChatPart, { type: `tool-${string}` }>
 type TextPart = Extract<ChatPart, { type: 'text' }>
-export type StepState = 'running' | 'done' | 'failed'
+export type StepState = 'running' | 'done' | 'failed' | 'waiting' | 'cancelled'
 
 export type FlowStep =
   | { id: string; kind: 'think'; title: string; state: StepState; text: string }
@@ -12,6 +12,7 @@ export type FlowStep =
 export type Flow = {
   steps: FlowStep[]
   shown: (TextPart | ToolPart)[]
+  approvals: ToolPart[]
   answer: string
   sources: { url: string; title: string | null }[]
   current: FlowStep | null
@@ -82,18 +83,42 @@ export function describe(name: ToolName, input: Input): string {
   }
 }
 
-const stateOf = (part: ToolPart): StepState =>
-  part.state === 'output-available'
-    ? part.preliminary
-      ? 'running'
-      : 'done'
-    : part.state === 'output-error'
-      ? 'failed'
-      : 'running'
+const outputError = (part: ToolPart): string | undefined => {
+  if (part.state === 'output-error') return part.errorText
+  if (part.state === 'output-denied')
+    return part.approval.reason ?? 'Acción rechazada por el usuario.'
+  if (part.state === 'output-available' && !part.preliminary) {
+    const out = part.output as { error?: unknown } | null | undefined
+    if (typeof out?.error === 'string' && out.error) return out.error
+  }
+  return undefined
+}
+
+const stateOf = (part: ToolPart, error: string | undefined): StepState =>
+  part.state === 'approval-requested'
+    ? 'waiting'
+    : part.state === 'output-denied'
+      ? 'cancelled'
+      : part.state === 'output-available'
+        ? part.preliminary
+          ? 'running'
+          : error
+            ? 'failed'
+            : 'done'
+        : part.state === 'output-error'
+          ? 'failed'
+          : 'running'
 
 // Web citations split one answer into many text parts; consecutive text is one paragraph stream.
 export function project(parts: ChatPart[]): Flow {
-  const flow: Flow = { steps: [], shown: [], answer: '', sources: [], current: null }
+  const flow: Flow = {
+    steps: [],
+    shown: [],
+    approvals: [],
+    answer: '',
+    sources: [],
+    current: null,
+  }
   let inText = false
   parts.forEach((part, i) => {
     if (part.type === 'source-url') {
@@ -125,15 +150,24 @@ export function project(parts: ChatPart[]): Flow {
       })
     } else if (isTool(part)) {
       const name = toolName(part)
+      const isApproval =
+        part.state === 'approval-requested' ||
+        part.state === 'approval-responded' ||
+        part.state === 'output-denied'
+      const error = outputError(part)
       flow.steps.push({
         id: part.toolCallId,
         kind: 'tool',
         title: describe(name, (part.input ?? {}) as Input),
-        state: stateOf(part),
+        state: stateOf(part, error),
         part,
-        error: part.state === 'output-error' ? part.errorText : undefined,
+        error,
       })
-      if (part.state !== 'output-error' && !PROCESS_ONLY.has(name)) flow.shown.push(part)
+      if (isApproval) {
+        flow.approvals.push(part)
+      } else if (part.state !== 'output-error' && !PROCESS_ONLY.has(name)) {
+        flow.shown.push(part)
+      }
       if (part.state === 'output-available' && !part.preliminary) {
         const add = (url: string, title: string | null) => {
           if (!flow.sources.some((s) => s.url === url)) flow.sources.push({ url, title })
@@ -145,6 +179,7 @@ export function project(parts: ChatPart[]): Flow {
       }
     }
   })
-  flow.current = flow.steps.filter((s) => s.state === 'running').at(-1) ?? null
+  flow.current =
+    flow.steps.filter((s) => s.state === 'running' || s.state === 'waiting').at(-1) ?? null
   return flow
 }

@@ -1,7 +1,18 @@
 import type postgres from 'postgres'
 import { listTables } from './catalog.server'
 
-export const SURVEY_NAMES = ['CEP', 'ELSOC', 'ENMA', 'ENUSC', 'INJUV', 'CASEN', 'EBS'] as const
+export const SURVEY_NAMES = [
+  'CEP',
+  'ELSOC',
+  'ENMA',
+  'ENUSC',
+  'INJUV',
+  'CASEN',
+  'EBS',
+  'ENCAVI',
+  'MINVU_EP',
+  'UDP',
+] as const
 export type SurveyName = (typeof SURVEY_NAMES)[number]
 
 type Survey = {
@@ -31,7 +42,7 @@ export const SURVEYS: Record<SurveyName, Survey> = {
     variables: 'enusc_variables',
     edition: 'anio',
     responses: 'enusc_respuestas',
-    hasComuna: false,
+    hasComuna: true,
   },
   INJUV: {
     variables: 'injuv_variables',
@@ -46,6 +57,24 @@ export const SURVEYS: Record<SurveyName, Survey> = {
     hasComuna: true,
   },
   EBS: { variables: 'ebs_variables', edition: 'anio', responses: 'ebs_personas', hasComuna: false },
+  ENCAVI: {
+    variables: 'encavi_variables',
+    edition: 'anio',
+    responses: 'encavi_personas',
+    hasComuna: true,
+  },
+  MINVU_EP: {
+    variables: 'minvu_espacio_publico_variables',
+    edition: null,
+    responses: 'minvu_espacio_publico_respuestas',
+    hasComuna: false,
+  },
+  UDP: {
+    variables: 'udp_variables',
+    edition: 'encuesta',
+    responses: 'udp_respuestas',
+    hasComuna: false,
+  },
 }
 
 export async function availableSurveys(): Promise<SurveyName[]> {

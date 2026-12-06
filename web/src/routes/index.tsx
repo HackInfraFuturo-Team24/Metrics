@@ -2,8 +2,11 @@ import { useChat } from '@ai-sdk/react'
 import { createFileRoute } from '@tanstack/react-router'
 import { Button } from '@ui-sdk/react/button'
 import { Textarea } from '@ui-sdk/react/textarea'
-import { DefaultChatTransport } from 'ai'
+import { DefaultChatTransport, lastAssistantMessageIsCompleteWithApprovalResponses } from 'ai'
 import { useCallback, useRef, useState } from 'react'
+import { ErrorNotice } from '#/components/agentic/error-notice'
+import { SurveyBadge } from '#/components/agentic/survey-badge'
+import { ThinkingLoader } from '#/components/agentic/thinking-loader'
 import { InspectorProvider } from '#/components/inspector'
 import { Message } from '#/components/message'
 import { Examples } from '#/components/examples'
@@ -26,9 +29,12 @@ function Home() {
   const home = Route.useLoaderData()
   const { viewer } = Route.useRouteContext()
   const [input, setInput] = useState('')
-  const { messages, sendMessage, status, error } = useChat<ChatMessage>({
-    transport: new DefaultChatTransport({ api: '/api/chat' }),
-  })
+  const [hitl, setHitl] = useState(true)
+  const { messages, sendMessage, stop, addToolApprovalResponse, status, error } =
+    useChat<ChatMessage>({
+      transport: new DefaultChatTransport({ api: '/api/chat' }),
+      sendAutomaticallyWhen: lastAssistantMessageIsCompleteWithApprovalResponses,
+    })
   const busy = status === 'submitted' || status === 'streaming'
 
   const follow = useRef(true)
@@ -57,7 +63,7 @@ function Home() {
     if (busy || !text.trim()) return
     follow.current = true
     toBottom()
-    void sendMessage({ text })
+    void sendMessage({ text }, { body: { hitl } })
     setInput('')
   }
 
@@ -67,6 +73,15 @@ function Home() {
         <div className={inspecting ? 'workspace with-inspector' : 'workspace'}>
           <header className="topbar">
             <span className="brand">Metrics</span>
+            <Button
+              className="hitl-toggle"
+              data-active={hitl || undefined}
+              onClick={() => setHitl((v) => !v)}
+              title="Pedir aprobación antes de correr simulaciones largas"
+            >
+              <span className="hitl-dot" aria-hidden="true" />
+              HITL {hitl ? 'activo' : 'auto'}
+            </Button>
             <span className="tag">Santiago · demo</span>
             {viewer && (
               <span className="viewer">
@@ -93,9 +108,19 @@ function Home() {
             <Examples suggestions={home.suggestions} disabled={busy} onPick={send} />
             <p className="status">
               <span className={home.connected ? 'dot' : 'dot dot-error'} />
-              {home.connected
-                ? `${home.source} conectado · ${home.tables} tablas · encuestas ${home.surveys.join(', ')}`
-                : 'Sin conexión a Supabase: revisa las variables PG* del .env en la raíz del repo'}
+              {home.connected ? (
+                <>
+                  {home.source} conectado · {home.tables} tablas · encuestas{' '}
+                  {home.surveys.map((survey, idx) => (
+                    <span key={survey}>
+                      {idx > 0 ? ', ' : ''}
+                      <SurveyBadge label={survey} />
+                    </span>
+                  ))}
+                </>
+              ) : (
+                'Sin conexión a Supabase: revisa las variables PG* del .env en la raíz del repo'
+              )}
               {home.connected && (
                 <Button
                   className="status-link"
@@ -112,14 +137,21 @@ function Home() {
 
           <main className="chat" aria-live="polite" ref={followStream}>
             {messages.map((m, i) => (
-              <Message key={m.id} message={m} streaming={busy && i === messages.length - 1} />
+              <Message
+                key={m.id}
+                message={m}
+                streaming={busy && i === messages.length - 1}
+                onApprove={(args) =>
+                  addToolApprovalResponse({ ...args, options: { body: { hitl } } })
+                }
+              />
             ))}
             {status === 'submitted' && (
               <div className="msg assistant">
-                <span className="spinner" aria-label="Pensando" />
+                <ThinkingLoader label="Analizando solicitud…" status="running" />
               </div>
             )}
-            {error && <p className="chat-error">{error.message}</p>}
+            {error && <ErrorNotice raw={error.message} context="chat" alert />}
           </main>
 
           <div className="composer">
@@ -139,9 +171,15 @@ function Home() {
                 autoResize
                 rows={1}
               />
-              <Button type="submit" className="send" disabled={busy || !input.trim()}>
-                Preguntar
-              </Button>
+              {busy ? (
+                <Button type="button" className="send stop" onClick={() => void stop()}>
+                  Detener
+                </Button>
+              ) : (
+                <Button type="submit" className="send" disabled={!input.trim()}>
+                  Preguntar
+                </Button>
+              )}
             </form>
             <p className="note">
               Los datos vienen de {home.source ?? 'la base de datos'}. Las respuestas del modelo

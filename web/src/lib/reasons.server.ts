@@ -93,6 +93,8 @@ export async function explain(input: {
   pregunta: string
   opciones: string[]
   exigirRespaldo: boolean
+  signal?: AbortSignal
+  onMetrics?: (m: { inputTokens: number; outputTokens: number }) => void
 }): Promise<Reasoning | null> {
   const stance = (raw: string) => {
     const exact = input.opciones.find((o) => fold(o) === fold(raw))
@@ -151,18 +153,30 @@ Alternativas: ${input.opciones.join(' | ')}`
   let feedback: string | null = null
   let attempts = 0
   while (attempts < 3) {
+    if (input.signal?.aborted) return null
     attempts++
     try {
-      const { output }: { output: z.infer<typeof answer> } = await limited(() =>
+      const {
+        output,
+        usage,
+      }: {
+        output: z.infer<typeof answer>
+        usage: { inputTokens?: number; outputTokens?: number }
+      } = await limited(() =>
         generateText({
           model: model(),
           system: input.exigirRespaldo ? `${SYSTEM}\n${BACKING}` : SYSTEM,
+          abortSignal: input.signal,
           output: Output.object({ schema: answer }),
           prompt: feedback
             ? `${prompt}\n\nTu respuesta anterior fue rechazada porque ${feedback}. Corrígela desde tus hechos; si al pensarlo bien tu postura es otra, cámbiala.`
             : prompt,
         }),
       )
+      input.onMetrics?.({
+        inputTokens: usage.inputTokens ?? 0,
+        outputTokens: usage.outputTokens ?? 0,
+      })
       const postura = stance(output.postura)
       if (!postura || !output.razones.length) {
         problem = feedback = 'no eligió una alternativa válida'
@@ -183,14 +197,26 @@ Alternativas: ${input.opciones.join(' | ')}`
       if (problem === NO_BACKING) break
       if (problem) continue
       const draft = last
-      const { output: verdict }: { output: z.infer<typeof VERDICT> } = await limited(() =>
+      if (input.signal?.aborted) return null
+      const {
+        output: verdict,
+        usage: vUsage,
+      }: {
+        output: z.infer<typeof VERDICT>
+        usage: { inputTokens?: number; outputTokens?: number }
+      } = await limited(() =>
         generateText({
           model: model(),
           system: JUDGE,
+          abortSignal: input.signal,
           output: Output.object({ schema: VERDICT }),
           prompt: `Hechos de la persona:\n${tag(input.hechos)}\n\nPregunta: ${input.pregunta}\nAlternativas: ${input.opciones.join(' | ')}\n\nPostura: ${draft.postura}\nMotivo: ${draft.motivo}\nRazones: ${draft.razones.join(' ')}${draft.respaldo.length ? `\nRespaldo citado: ${draft.respaldo.map((i) => input.hechos[i].texto).join(' · ')}` : ''}`,
         }),
       )
+      input.onMetrics?.({
+        inputTokens: vUsage.inputTokens ?? 0,
+        outputTokens: vUsage.outputTokens ?? 0,
+      })
       if (verdict.verosimil) break
       // The reviewer's category groups rejections in the summary; its sentence goes back to the agent as feedback.
       const flaw = FLAWS.find((f) => fold(verdict.falla).includes(fold(f).slice(0, 18)))

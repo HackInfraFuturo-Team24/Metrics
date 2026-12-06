@@ -164,11 +164,64 @@ function mix(groups: { agentes: number; rondas: { distribucion: Record<string, n
   return out
 }
 
+const CACHE_TTL_MS = 15 * 60 * 1000
+
+type BacktestSnapshot = {
+  error: null
+  listo: boolean
+  desde_cache: boolean
+  agentes: number
+  rondas: number
+  casos: {
+    id: string
+    titulo: string
+    comuna: string
+    anio: number | null
+    fuente: string
+    fuente_url: string | null
+    lugar: string
+    pregunta: string
+    opciones: string[]
+    real: Record<string, number>
+    ronda: number
+    rondasTotal: number
+    simulado: Record<string, number> | null
+    cerca: Record<string, number> | null
+    inicio: Record<string, number> | null
+    listo: boolean
+    error: string | null
+    acierta: boolean | null
+    error_ganador: number | null
+    tvd: number | null
+    cerca_comparacion: {
+      acierta: boolean | null
+      error_ganador: number | null
+      tvd: number | null
+    }
+  }[]
+  resumen: {
+    casos: number
+    aciertos: number
+    aciertos_cerca: number
+    error_medio: number | null
+    tvd_media: number | null
+  }
+}
+
+const cache = new Map<string, { at: number; snapshot: BacktestSnapshot }>()
+
 export async function* backtest(
   context: (lat: number, lon: number) => Promise<string>,
   agentes: number,
   rondas: number,
+  options?: { signal?: AbortSignal; force?: boolean },
 ) {
+  const key = `${agentes}:${rondas}`
+  const hit = !options?.force ? cache.get(key) : undefined
+  if (hit && Date.now() - hit.at < CACHE_TTL_MS) {
+    yield { ...hit.snapshot, desde_cache: true }
+    return
+  }
   const cases = await loadCases()
   const states = cases.map((c) => ({
     id: c.id,
@@ -201,6 +254,11 @@ export async function* backtest(
   // Each simulation opens its own connections; more than two at once overflows the local Hyperdrive proxy.
   let next = 0
   const run = async (): Promise<void> => {
+    if (options?.signal?.aborted) {
+      pending = 0
+      bump()
+      return
+    }
     const i = next++
     if (i >= cases.length) return
     const c = cases[i]
@@ -217,7 +275,9 @@ export async function* backtest(
         pregunta: c.pregunta,
         opciones: c.opciones,
         calibrar: false,
+        signal: options?.signal,
       })) {
+        if (options?.signal?.aborted) break
         if (snap.error !== null) {
           states[i].error = snap.error
           continue
@@ -234,13 +294,14 @@ export async function* backtest(
       states[i].error = String(error).slice(0, 200)
     }
     states[i].listo = true
-    pending--
+    pending = Math.max(0, pending - 1)
     bump()
     return run()
   }
+  options?.signal?.addEventListener('abort', bump, { once: true })
   void run()
   void run()
-  const snapshot = () => {
+  const snapshot = (): BacktestSnapshot => {
     const rows = states.map((s) => ({
       ...s,
       ...compare(s.real, s.listo ? s.simulado : null),
@@ -250,6 +311,7 @@ export async function* backtest(
     return {
       error: null,
       listo: pending === 0,
+      desde_cache: false,
       agentes,
       rondas,
       casos: rows,
@@ -265,10 +327,14 @@ export async function* backtest(
     }
   }
   yield snapshot()
-  while (remaining() > 0) {
+  while (remaining() > 0 && !options?.signal?.aborted) {
     if (!dirty) await new Promise<void>((resolve) => (wake = resolve))
     dirty = false
     yield snapshot()
   }
-  yield snapshot()
+  const final = snapshot()
+  if (final.listo && !options?.signal?.aborted && final.resumen.casos > 0) {
+    cache.set(key, { at: Date.now(), snapshot: final })
+  }
+  yield final
 }

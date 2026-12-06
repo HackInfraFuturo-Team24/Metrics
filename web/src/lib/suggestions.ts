@@ -76,7 +76,7 @@ function models(): ModelInfo[] {
     {
       id: 'velum',
       name: 'Velum',
-      use: 'Comparación en corridas chicas, una llamada a la vez',
+      use: 'Comparación en ejecuciones chicas, una llamada a la vez',
       status: key('VELUM_API_KEY') ? 'Conectado · simularPanel' : 'Falta VELUM_API_KEY',
       active: key('VELUM_API_KEY'),
     },

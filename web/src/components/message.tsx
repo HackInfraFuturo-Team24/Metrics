@@ -2,6 +2,7 @@ import type { ChatMessage } from '#/lib/chat-types'
 import { toPlainText } from '#/lib/copy-text'
 import { describe, project, type ToolName, type ToolPart, toolName } from '#/lib/flow'
 import { AgentTrail } from './agent-trail'
+import { type ApprovalHandler, DecisionInbox } from './agentic/decision-inbox'
 import { InspectorButton } from './inspector'
 import { MarkdownText } from './markdown'
 import { MessageFooter } from './message-footer'
@@ -41,7 +42,15 @@ function ResultChip({ part, id }: { part: ToolPart; id: string }) {
   )
 }
 
-export function Message({ message, streaming }: { message: ChatMessage; streaming: boolean }) {
+export function Message({
+  message,
+  streaming,
+  onApprove,
+}: {
+  message: ChatMessage
+  streaming: boolean
+  onApprove?: ApprovalHandler
+}) {
   if (message.role === 'user') {
     const text = message.parts.map((p) => (p.type === 'text' ? p.text : '')).join('')
     return (
@@ -51,14 +60,24 @@ export function Message({ message, streaming }: { message: ChatMessage; streamin
     )
   }
   const flow = project(message.parts)
-  const { createdAt, finishedAt } = message.metadata ?? {}
+  const { createdAt, finishedAt, telemetry } = message.metadata ?? {}
   return (
     <div className="msg assistant">
       <AgentTrail
         flow={flow}
         running={streaming}
-        ms={createdAt && finishedAt ? finishedAt - createdAt : undefined}
+        ms={telemetry?.totalMs ?? (createdAt && finishedAt ? finishedAt - createdAt : undefined)}
+        spans={telemetry?.spans}
       />
+      {onApprove &&
+        flow.approvals.map((part) => (
+          <DecisionInbox
+            key={part.toolCallId}
+            part={part}
+            onRespond={onApprove}
+            disabled={streaming}
+          />
+        ))}
       {flow.shown.map((part, i) => {
         const key = `${message.id}-${i}`
         if (part.type === 'text') return <MarkdownText key={key} text={part.text} />
@@ -94,7 +113,14 @@ export function Message({ message, streaming }: { message: ChatMessage; streamin
           </span>
         </InspectorButton>
       )}
-      {!streaming && <MessageFooter text={toPlainText(flow)} createdAt={createdAt} />}
+      {!streaming && (
+        <MessageFooter
+          id={message.id}
+          text={toPlainText(flow)}
+          createdAt={createdAt}
+          telemetry={telemetry}
+        />
+      )}
     </div>
   )
 }

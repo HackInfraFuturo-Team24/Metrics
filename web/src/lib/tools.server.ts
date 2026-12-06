@@ -1,5 +1,6 @@
 import { tool } from 'ai'
 import { z } from 'zod'
+import { escapeLike } from './agentic'
 import { listTables } from './catalog.server'
 import { CROSS_SURVEYS } from './crossing.server'
 import { readOnly } from './db.server'
@@ -25,7 +26,7 @@ const NOMINATIM_URL = 'https://nominatim.openstreetmap.org/search'
 let nominatimNext = 0
 
 // Nominatim's usage policy allows one request per second and asks for an identifying User-Agent.
-async function nominatim(query: string) {
+async function nominatim(query: string, signal?: AbortSignal) {
   const wait = nominatimNext - Date.now()
   nominatimNext = Math.max(nominatimNext, Date.now()) + 1100
   if (wait > 0) await new Promise((resolve) => setTimeout(resolve, wait))
@@ -38,8 +39,10 @@ async function nominatim(query: string) {
     bounded: '1',
     limit: '5',
   }).toString()
+  const timeout = AbortSignal.timeout(12_000)
   const response = await fetch(url, {
     headers: { 'User-Agent': 'Metrics-Santiago/0.1 (simulador de participacion ciudadana)' },
+    signal: signal ? AbortSignal.any([signal, timeout]) : timeout,
   })
   if (!response.ok) throw new Error(`Nominatim ${response.status}`)
   return (await response.json()) as {
@@ -54,7 +57,17 @@ async function nominatim(query: string) {
   }[]
 }
 
-const WITH_RESPONSES = ['CEP', 'ENMA', 'ENUSC', 'INJUV', 'CASEN', 'EBS'] as const
+const WITH_RESPONSES = [
+  'CEP',
+  'ENMA',
+  'ENUSC',
+  'INJUV',
+  'CASEN',
+  'EBS',
+  'ENCAVI',
+  'MINVU_EP',
+  'UDP',
+] as const
 
 type Labels = Record<string, string> | null
 
@@ -74,10 +87,14 @@ async function aquifersAt(lat: number, lon: number, lugar?: string) {
         acuifero: string | null
         resolucion_dga: number | null
         fecha_resolucion: string | null
+        modificaciones: string | null
+        tipo_estudio: string | null
+        referencia: string | null
         fuente_url: string
       }[]
     >`
-      select cod_shac, shac, estado, acuifero, resolucion_dga, fecha_resolucion::text, fuente_url
+      select cod_shac, shac, estado, acuifero, resolucion_dga, fecha_resolucion::text,
+             modificaciones, tipo_estudio, referencia, fuente_url
       from public.dga_acuiferos
       where extensions.st_contains(geom, extensions.st_setsrid(extensions.st_point(${lon}, ${lat}), 4326))`,
   )
@@ -138,18 +155,26 @@ function surroundings(lat: number, lon: number, radio_m: number, lugar?: string)
 async function projectContext(lat: number | undefined, lon: number | undefined) {
   if (lat === undefined || lon === undefined) return 'Sin datos de entorno.'
   const facts: string[] = []
-  const entorno = await surroundings(lat, lon, 2000)
-  for (const c of entorno.capas) {
-    const near = c.cercanos[0]
-      ? `, el más cercano a ${c.cercanos[0].m} m (${c.cercanos[0].nombre})`
-      : ''
-    facts.push(`${c.capa} a 2 km: ${c.total}${c.extra ? ` (${c.extra})` : ''}${near}`)
+  try {
+    const entorno = await surroundings(lat, lon, 2000)
+    for (const c of entorno.capas) {
+      const near = c.cercanos[0]
+        ? `, el más cercano a ${c.cercanos[0].m} m (${c.cercanos[0].nombre})`
+        : ''
+      facts.push(`${c.capa} a 2 km: ${c.total}${c.extra ? ` (${c.extra})` : ''}${near}`)
+    }
+    for (const zona of entorno.zonas)
+      facts.push(`Zonificación PRMS: ${zona.nombre ?? zona.uso_preferente}`)
+  } catch (error) {
+    console.warn('projectContext surroundings failed', String(error).slice(0, 200))
   }
-  for (const zona of entorno.zonas)
-    facts.push(`Zonificación PRMS: ${zona.nombre ?? zona.uso_preferente}`)
-  const agua = await aquifersAt(lat, lon)
-  for (const a of agua.acuiferos) facts.push(`Acuífero ${a.shac}: ${a.estado} según la DGA`)
-  return facts.join('. ')
+  try {
+    const agua = await aquifersAt(lat, lon)
+    for (const a of agua.acuiferos) facts.push(`Acuífero ${a.shac}: ${a.estado} según la DGA`)
+  } catch (error) {
+    console.warn('projectContext aquifers failed', String(error).slice(0, 200))
+  }
+  return facts.length ? facts.join('. ') : 'Sin datos de entorno disponibles en este momento.'
 }
 
 export const tools = {
@@ -174,7 +199,7 @@ export const tools = {
       const patterns = texto
         .split(/\s+/)
         .filter((word) => word.length > 2)
-        .map((word) => `%${fold(word)}%`)
+        .map((word) => `%${escapeLike(fold(word))}%`)
       const available = await availableSurveys()
       const surveys = encuesta
         ? available.filter((name) => name === encuesta.toUpperCase())
@@ -198,7 +223,7 @@ export const tools = {
                  max(tabla_respuestas) as tabla_respuestas,
                  (array_agg(fuente_url order by edicion desc))[1] as fuente_url
           from (${questionsUnion(sql, surveys)}) q
-          where translate(pregunta, ${ACCENTED}, ${PLAIN}) ilike all (${patterns.length ? patterns : [`%${fold(texto)}%`]})
+          where translate(pregunta, ${ACCENTED}, ${PLAIN}) ilike all (${patterns.length ? patterns : [`%${escapeLike(fold(texto))}%`]})
           group by encuesta, variable, pregunta
           limit 12`,
       )
@@ -208,14 +233,29 @@ export const tools = {
 
   distribucionRespuestas: tool({
     description:
-      'Cómo respondieron las personas reales una pregunta, con el ponderador de la encuesta. Solo encuestas con microdatos (CEP, ENMA, ENUSC, INJUV, CASEN, EBS). ENMA, INJUV y CASEN aceptan filtro por comuna. El campo universo dice a quién representa la muestra.',
+      'Cómo respondieron las personas reales una pregunta, con el ponderador de la encuesta. Solo encuestas con microdatos disponibles en la base actual (CEP, ENMA, ENUSC, INJUV, CASEN, EBS y, en base local, ENCAVI, MINVU_EP y UDP). ENMA, ENUSC, INJUV, CASEN y ENCAVI aceptan filtro por comuna. El campo universo dice a quién representa la muestra.',
     inputSchema: z.object({
       encuesta: z.enum(WITH_RESPONSES),
       variable: z.string().describe('Código de la variable, tal como lo devuelve buscarPreguntas'),
       edicion: z.string().optional().describe('Año, o número de la encuesta CEP'),
-      comuna: z.string().optional().describe('Solo para ENMA, INJUV y CASEN'),
+      comuna: z.string().optional().describe('Solo para encuestas con comuna'),
     }),
     execute: async ({ encuesta, variable, edicion, comuna }) => {
+      if (!(await availableSurveys()).includes(encuesta)) {
+        return {
+          encuesta,
+          variable,
+          edicion: null,
+          comuna: null,
+          comunaIgnorada: false,
+          universo: `La encuesta ${encuesta} no está disponible en esta base.`,
+          pregunta: null,
+          fuente_url: null,
+          total: 0,
+          ponderada: true,
+          respuestas: [],
+        }
+      }
       const survey = SURVEYS[encuesta]
       const responses = survey.responses as string
       const byComuna = comuna && survey.hasComuna ? comuna : undefined
@@ -292,9 +332,9 @@ export const tools = {
         .string()
         .describe('Dirección o lugar con comuna, ej. "San José de la Estrella 1000, La Florida"'),
     }),
-    execute: async ({ lugar }) => {
+    execute: async ({ lugar }, { abortSignal }) => {
       try {
-        const results = await nominatim(lugar)
+        const results = await nominatim(lugar, abortSignal)
         return {
           lugar,
           error: null,
@@ -327,7 +367,7 @@ export const tools = {
       const patterns = (texto ?? '')
         .split(/\s+/)
         .filter((word) => word.length > 2)
-        .map((word) => `%${word}%`)
+        .map((word) => `%${escapeLike(word)}%`)
       const proyectos = await readOnly(
         (sql) => sql<
           {
@@ -348,7 +388,7 @@ export const tools = {
           from public.seia_proyectos
           where true
             ${patterns.length ? sql`and concat_ws(' ', nombre, titular, empresa, tipologia, subtipologia) ilike all (${patterns})` : sql``}
-            ${comuna ? sql`and comunas ilike ${`%${comuna}%`}` : sql``}
+            ${comuna ? sql`and comunas ilike ${`%${escapeLike(comuna)}%`}` : sql``}
           order by fecha_rca desc nulls last
           limit 15`,
       )
@@ -378,10 +418,18 @@ export const tools = {
       modelo: z.enum(['subq', 'velum']).default('subq'),
       agentes: z.number().int().min(1).max(40).default(20),
     }),
-    execute: async ({ encuesta, variable, edicion, modelo, agentes }) => {
+    execute: async ({ encuesta, variable, edicion, modelo, agentes }, { abortSignal }) => {
       const survey = SURVEYS[encuesta]
       const responses = survey.responses as string
       const label = modelo === 'subq' ? 'SubQ Snap 1.3' : 'Velum Inkling 2 Mini'
+      if (!(await availableSurveys()).includes(encuesta)) {
+        return {
+          error: `La encuesta ${encuesta} no está disponible en esta base.`,
+          modelo: label,
+          encuesta,
+          variable,
+        }
+      }
       if (!(modelo === 'subq' ? subqKey() : velumKey())) {
         return {
           error: `Falta la llave de ${label} en el .env.`,
@@ -435,14 +483,19 @@ export const tools = {
       const results: (AgentAnswer | Error)[] = []
       if (modelo === 'subq') {
         const settled = await Promise.allSettled(
-          personas.map((persona) => ask(encuesta, sample.meta!.pregunta, options, persona)),
+          personas.map((persona) =>
+            ask(encuesta, sample.meta!.pregunta, options, persona, { signal: abortSignal }),
+          ),
         )
         for (const r of settled)
           results.push(r.status === 'fulfilled' ? r.value : (r.reason as Error))
       } else {
         for (const persona of personas) {
+          if (abortSignal?.aborted) break
           results.push(
-            await ask(encuesta, sample.meta.pregunta, options, persona).catch((e: Error) => e),
+            await ask(encuesta, sample.meta.pregunta, options, persona, {
+              signal: abortSignal,
+            }).catch((e: Error) => e),
           )
         }
       }
@@ -535,37 +588,55 @@ export const tools = {
         .describe(
           'Rondas de conversación; la opinión inicial es la ronda 0 y es el resultado principal',
         ),
+      semilla: z
+        .number()
+        .int()
+        .min(1)
+        .max(2_147_483_647)
+        .optional()
+        .describe('Semilla para reproducir exactamente los mismos agentes entre escenarios'),
     }),
-    execute: async function* ({
-      proyecto,
-      comuna,
-      lat,
-      lon,
-      contraste,
-      valores,
-      pregunta,
-      opciones,
-      agentes,
-      rondas,
-    }) {
-      if (!subqKey()) {
-        yield { error: 'Falta SUBQ_API_KEY en el .env.' }
-        return
-      }
-      yield* simulateProject({
+    execute: async function* (
+      {
         proyecto,
         comuna,
-        contexto: await projectContext(lat, lon),
-        agentes,
-        rondas,
-        vecinos: 4,
         lat,
         lon,
         contraste,
         valores,
         pregunta,
         opciones,
-      })
+        agentes,
+        rondas,
+        semilla,
+      },
+      { abortSignal },
+    ) {
+      if (!subqKey()) {
+        yield { error: 'Falta SUBQ_API_KEY en el .env.' }
+        return
+      }
+      try {
+        yield* simulateProject({
+          proyecto,
+          comuna,
+          contexto: await projectContext(lat, lon),
+          agentes,
+          rondas,
+          vecinos: 4,
+          lat,
+          lon,
+          contraste,
+          valores,
+          pregunta,
+          opciones,
+          semilla,
+          signal: abortSignal,
+        })
+      } catch (error) {
+        console.warn('simularProyecto failed', String(error).slice(0, 300))
+        yield { error: String(error).slice(0, 240) }
+      }
     },
     toModelOutput: ({ output }) => ({ type: 'json', value: summarizeForModel(output) }),
   }),
@@ -576,13 +647,19 @@ export const tools = {
     inputSchema: z.object({
       agentes: z.number().int().min(20).max(200).default(100),
       rondas: z.number().int().min(0).max(5).default(2),
+      forzar: z.boolean().optional().describe('Ignora la caché reciente y vuelve a correr'),
     }),
-    execute: async function* ({ agentes, rondas }) {
+    execute: async function* ({ agentes, rondas, forzar }, { abortSignal }) {
       if (!subqKey()) {
         yield { error: 'Falta SUBQ_API_KEY en el .env.' }
         return
       }
-      yield* backtest(projectContext, agentes, rondas)
+      try {
+        yield* backtest(projectContext, agentes, rondas, { signal: abortSignal, force: forzar })
+      } catch (error) {
+        console.warn('validarConCasosReales failed', String(error).slice(0, 300))
+        yield { error: String(error).slice(0, 240) }
+      }
     },
     toModelOutput: ({ output }) => ({
       type: 'json',
