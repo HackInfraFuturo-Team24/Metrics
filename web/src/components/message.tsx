@@ -12,6 +12,7 @@ import { InspectorButton } from './inspector'
 import { MarkdownText } from './markdown'
 import { MessageFooter } from './message-footer'
 import { ToolView } from './tools/tool-view'
+import { VerdictCard, verdictOf } from './verdict'
 import { splitLinks } from '#/lib/links'
 
 const INLINE = new Set<ToolName>([
@@ -126,14 +127,37 @@ export function Message({
       ? { proyecto: simulation.output.proyecto, pregunta: simulation.output.pregunta }
       : null
   const { createdAt, finishedAt, telemetry } = message.metadata ?? {}
+  const renderPart = (part: (typeof flow.shown)[number], i: number) => {
+    const key = `${message.id}-${i}`
+    if (part.type === 'text') return <MarkdownText key={key} text={part.text} />
+    if (!INLINE.has(toolName(part))) return <ResultChip key={key} id={key} part={part} />
+    if (
+      part.type === 'tool-mostrar' &&
+      part.state === 'output-available' &&
+      part.output.bloques.length === 0
+    )
+      return null
+    return (
+      <section key={key} className={part.type === 'tool-mostrar' ? 'result bare' : 'result'}>
+        <ToolView part={part} />
+        {part.type === 'tool-simularProyecto' && part.state === 'output-available' && (
+          <SimulationCompare callId={part.toolCallId} />
+        )}
+      </section>
+    )
+  }
+  const verdict = streaming ? null : verdictOf(flow)
+  const trail = (
+    <AgentTrail
+      flow={flow}
+      running={streaming}
+      ms={telemetry?.totalMs ?? (createdAt && finishedAt ? finishedAt - createdAt : undefined)}
+      spans={telemetry?.spans}
+    />
+  )
   return (
     <div className="msg assistant">
-      <AgentTrail
-        flow={flow}
-        running={streaming}
-        ms={telemetry?.totalMs ?? (createdAt && finishedAt ? finishedAt - createdAt : undefined)}
-        spans={telemetry?.spans}
-      />
+      {!verdict && trail}
       {onApprove &&
         flow.approvals.map((part) => (
           <DecisionInbox
@@ -143,25 +167,19 @@ export function Message({
             disabled={streaming}
           />
         ))}
-      {flow.shown.map((part, i) => {
-        const key = `${message.id}-${i}`
-        if (part.type === 'text') return <MarkdownText key={key} text={part.text} />
-        if (!INLINE.has(toolName(part))) return <ResultChip key={key} id={key} part={part} />
-        if (
-          part.type === 'tool-mostrar' &&
-          part.state === 'output-available' &&
-          part.output.bloques.length === 0
-        )
-          return null
-        return (
-          <section key={key} className={part.type === 'tool-mostrar' ? 'result bare' : 'result'}>
-            <ToolView part={part} />
-            {part.type === 'tool-simularProyecto' && part.state === 'output-available' && (
-              <SimulationCompare callId={part.toolCallId} />
-            )}
-          </section>
-        )
-      })}
+      {verdict ? (
+        <>
+          <VerdictCard verdict={verdict} />
+          {verdict.rest && <MarkdownText text={verdict.rest} />}
+          <details className="verdict-details">
+            <summary>Cómo llegaron los agentes</summary>
+            {trail}
+            {flow.shown.map((part, i) => (i === verdict.answerIndex ? null : renderPart(part, i)))}
+          </details>
+        </>
+      ) : (
+        flow.shown.map(renderPart)
+      )}
       {flow.sources.length > 0 && (
         <InspectorButton
           itemKey={`${message.id}-sources`}

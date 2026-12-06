@@ -4912,3 +4912,123 @@ fieldset.seg {
 .bld-timeline li button svg {
   flex: none;
 }
+
+.verdict {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  gap: 16px;
+  padding: 18px;
+  border: 1px solid var(--line);
+  border-radius: 14px;
+  background: var(--bg);
+  box-shadow: 0 1px 3px rgb(0 0 0 / 0.04);
+}
+
+.verdict:has(.verdict-building) {
+  grid-template-columns: minmax(0, 9rem) minmax(0, 1fr);
+  align-items: center;
+}
+
+.verdict-building {
+  display: grid;
+  justify-items: center;
+  gap: 6px;
+  margin: 0;
+}
+
+.verdict-building .bld-art {
+  width: 100%;
+  height: auto;
+  max-height: 11rem;
+}
+
+.verdict-body {
+  display: grid;
+  gap: 10px;
+  min-width: 0;
+}
+
+.verdict-kicker {
+  margin: 0;
+  color: var(--muted);
+  font-size: 0.75rem;
+  font-weight: 500;
+  letter-spacing: 0.02em;
+  text-transform: uppercase;
+}
+
+.verdict-body > .text p {
+  margin: 0;
+  font-size: 1.0625rem;
+  font-weight: 500;
+  line-height: 1.45;
+}
+
+.verdict-rings {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 8.5rem), 1fr));
+  gap: 8px;
+}
+
+.verdict-ring {
+  display: grid;
+  gap: 2px;
+  padding: 10px 12px;
+  border: 1px solid var(--line);
+  border-radius: 10px;
+  background: var(--soft);
+}
+
+.verdict-ring b {
+  font-size: 1.375rem;
+  letter-spacing: -0.02em;
+  font-variant-numeric: tabular-nums;
+}
+
+.verdict-details {
+  display: grid;
+  gap: 12px;
+}
+
+.verdict-details > summary {
+  justify-self: start;
+  padding: 6px 12px;
+  border: 1px solid var(--line);
+  border-radius: 99px;
+  color: var(--ink);
+  font-size: 0.8125rem;
+  font-weight: 500;
+  cursor: pointer;
+  list-style: none;
+}
+
+.verdict-details > summary::-webkit-details-marker {
+  display: none;
+}
+
+.verdict-details > summary::after {
+  content: ' ↓';
+  color: var(--muted);
+}
+
+.verdict-details[open] > summary::after {
+  content: ' ↑';
+}
+
+.verdict-details > summary:hover {
+  background: var(--soft-2);
+}
+
+.verdict-details[open] {
+  gap: 12px;
+}
+
+@media (max-width: 560px) {
+  .verdict:has(.verdict-building) {
+    grid-template-columns: minmax(0, 1fr);
+  }
+
+  .verdict-building .bld-art {
+    max-height: 9rem;
+  }
+}
