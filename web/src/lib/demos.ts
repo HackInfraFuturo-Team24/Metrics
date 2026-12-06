@@ -5,11 +5,11 @@ import type { Suggestion } from './suggestions'
 export const DEMOS: Suggestion[] = [
   {
     category: 'listos',
-    label: 'Arrendar en Eco Egaña, Av. Irarrázaval 5631',
-    hint: 'Etapa del edificio animada, su historia con fechas y qué opinan los vecinos · al instante',
+    label: 'Riesgo ambiental: 2 torres de 20 pisos en Ñuñoa',
+    hint: 'Qué permite la norma, qué les pasó a proyectos anteriores en ese predio y qué opinan los vecinos · al instante',
     prompt:
-      'Me interesa arrendar en el edificio de Av. Irarrázaval 5631, Ñuñoa (Eco Egaña, de Fundamenta). ¿En qué etapa está, qué le ha pasado y qué opinan los vecinos? Simula con 150 agentes y 2 rondas.',
-    demo: '248eb939-9d44-42c5-9c7c-dd1ef9af66ca',
+      'Evalúo riesgo de impacto ambiental para una inmobiliaria. Quieren ingresar al SEIA un proyecto de 2 torres de vivienda de 20 pisos en Av. Irarrázaval 5631, Ñuñoa. Antes de invertir en el estudio: ¿qué tan factible es que se apruebe sin terminar judicializado? Revisa qué permite la norma en ese terreno, qué les pasó a proyectos anteriores en esa misma dirección y qué opinarían los vecinos. Simula con 150 agentes y 2 rondas.',
+    demo: '3fa95523-e462-474a-aa2c-341580685fa6',
   },
   {
     category: 'listos',
