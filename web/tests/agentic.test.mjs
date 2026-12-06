@@ -152,3 +152,10 @@ describe('agentic helpers', () => {
     assert.equal(flow.current?.id, 'tc-1')
   })
 })
+
+describe('friendlyError with a cold database link', () => {
+  it('reads CONNECT_TIMEOUT as a connection problem', () => {
+    const err = friendlyError('write CONNECT_TIMEOUT abc.hyperdrive.local:5432', 'tool')
+    assert.equal(err.title, 'No se pudo conectar con el servicio')
+  })
+})

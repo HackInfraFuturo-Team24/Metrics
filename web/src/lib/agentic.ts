@@ -224,7 +224,7 @@ export function friendlyError(
     }
   }
   if (
-    /econnrefused|timeout expired|fetch failed|enotfound|etimedout|econnreset|network|aborterror|signal is aborted|timed out/i.test(
+    /econnrefused|connect_timeout|timeout expired|fetch failed|enotfound|etimedout|econnreset|network|aborterror|signal is aborted|timed out/i.test(
       text,
     )
   ) {
