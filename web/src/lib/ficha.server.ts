@@ -3,6 +3,7 @@ import type postgres from 'postgres'
 import { z } from 'zod'
 import { listTables } from './catalog.server'
 import { readOnly } from './db.server'
+import type { Etapa, Hito } from './stages'
 
 // Background layers answer "what is around", which entornoDePunto already covers; the ficha lists records.
 const BACKGROUND = new Set([
@@ -360,6 +361,45 @@ async function tramite(sql: Sql, lat: number, lon: number): Promise<Tramite | nu
   }
 }
 
+export type FichaEtapa = { etapa: Etapa | null; por_que: string; hitos: Hito[] }
+
+const STAGE_OF: Record<string, Etapa> = {
+  anteproyecto: 'en_blanco',
+  'permiso de edificación': 'en_construccion',
+  'recepción final': 'habitado',
+}
+
+// Only dated municipal acts on the same lot decide the stage; «paralizado» needs a source that says works stopped.
+function stageOf(municipal: Tramite | null): FichaEtapa {
+  const actos = municipal?.actos ?? []
+  const hitos: Hito[] = []
+  // Acts come newest first; milestones read oldest first.
+  for (let i = actos.length - 1; i >= 0; i--) {
+    const a = actos[i]
+    if (!a.fecha || !STAGE_OF[a.tipo_acto]) continue
+    hitos.push({
+      fecha: a.fecha,
+      etapa: STAGE_OF[a.tipo_acto],
+      texto: `${a.tipo_acto[0].toUpperCase()}${a.tipo_acto.slice(1)}${a.numero ? ` N° ${a.numero}` : ''}`,
+      fuente: a.url ?? 'permisos_edificacion',
+    })
+  }
+  const last = hitos.at(-1)
+  return last
+    ? {
+        etapa: last.etapa,
+        por_que: `${last.texto} del ${last.fecha} en la Dirección de Obras (fuente municipal)`,
+        hitos,
+      }
+    : {
+        etapa: null,
+        por_que: municipal
+          ? 'Hay actos municipales cerca pero sin fecha: la etapa sale de otra fuente'
+          : 'Sin anteproyecto, permiso ni recepción en la fuente municipal: la etapa sale de otra fuente',
+        hitos: [],
+      }
+}
+
 // geocodificar_osm and comunas_ref come from migration 018, which only the local database has.
 async function addressKey(sql: Sql, direccion: string | undefined): Promise<AddressKey | null> {
   if (!direccion || !(await hasFunction(sql, 'separar_direccion'))) return null
@@ -459,7 +499,7 @@ export const fichaTools = {
               : 'Coordenadas entregadas al llamar la herramienta',
             radio_m,
             norma: await zoning(sql, lat, lon),
-            tramite: await tramite(sql, lat, lon),
+            ...(await tramite(sql, lat, lon).then((t) => ({ tramite: t, etapa: stageOf(t) }))),
             capas,
             en_direccion: capas.flatMap((c) =>
               c.items
