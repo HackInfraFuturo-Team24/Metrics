@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict'
 import { test } from 'node:test'
-import { check } from '../src/lib/grounding.ts'
+import { check, sourceOf } from '../src/lib/grounding.ts'
 
 const facts = [
   { texto: 'Mujer, 41 años', propio: true },
@@ -77,7 +77,7 @@ test('a non-user can be indifferent', () => {
   assert.equal(check(draft, facts), null)
 })
 
-test('with backing required, a stance needs a survey answer of the similar person', () => {
+test('without a survey answer on the topic, the stance rests on the person and says so', () => {
   const rejection = {
     ...base,
     postura: 'Rechaza',
@@ -85,7 +85,8 @@ test('with backing required, a stance needs a survey answer of the similar perso
     motivo: 'Hago dos viajes en Metro al día',
     razones: ['Son $8.800 más al mes con mis dos viajes diarios.'],
   }
-  assert.match(check(rejection, facts, true), /persona parecida respalda/)
-  assert.match(check({ ...rejection, respaldo: [1] }, facts, true), /persona parecida respalda/)
-  assert.equal(check({ ...rejection, respaldo: [2] }, facts, true), null)
+  assert.equal(check(rejection, facts), null)
+  assert.equal(sourceOf(rejection, facts), 'situacion')
+  assert.equal(sourceOf({ ...rejection, respaldo: [1] }, facts), 'situacion')
+  assert.equal(sourceOf({ ...rejection, respaldo: [2] }, facts), 'encuesta')
 })

@@ -1,7 +1,17 @@
 import { anthropic } from '@ai-sdk/anthropic'
 import { Output, streamText } from 'ai'
 import { z } from 'zod'
-import { check, type Draft, type Effect, effectOf, type Fact, fold, NO_BACKING } from './grounding'
+import {
+  check,
+  type Draft,
+  type Effect,
+  effectOf,
+  type Fact,
+  fold,
+  NO_BACKING,
+  type Source,
+  sourceOf,
+} from './grounding'
 import { type Tema, TEMA_HINT, TEMAS } from './themes'
 
 export type { Effect, Fact }
@@ -15,6 +25,7 @@ export type Reasoning = {
   respaldo_idx: number[]
   cambiaria_si: string
   temas: Tema[]
+  fuente: Source | null
   intentos: number
   rechazo: string | null
   detalle: string | null
@@ -30,7 +41,7 @@ const SYSTEM = `Eres una persona real de Santiago de Chile, descrita por una lis
 - Habla como habla la gente. Nunca digas decil, pobreza, ocupado/a, urbano, encuesta ni el nombre de una encuesta.
 - No digas a qué línea pertenece tu estación de Metro: ese dato no lo tienes.`
 
-const BACKING = `- Tu postura tiene que salir de lo que respondió tu persona parecida en encuestas, junto con tus hechos propios. Cita en respaldo los números de esas respuestas. Si una respuesta trata el mismo tipo de cosa que la pregunta (por ejemplo edificios altos, un mall, un parque, el transporte) y va en la misma dirección que tu postura, cítala aunque tu motivo principal sea un hecho tuyo, como la distancia o el ruido. Si ninguna tiene que ver con la pregunta, o todas van en contra de tu postura, deja respaldo vacío: no inventes un motivo de sentido común.`
+const BACKING = `- Tu postura tiene que salir de lo que respondió tu persona parecida en encuestas, junto con tus hechos propios. Cita en respaldo los números de esas respuestas. Si una respuesta trata el mismo tipo de cosa que la pregunta (por ejemplo edificios altos, un mall, un parque, el transporte) y va en la misma dirección que tu postura, cítala aunque tu motivo principal sea un hecho tuyo, como la distancia o el ruido. Si ninguna tiene que ver con la pregunta, deja respaldo vacío y decide desde tus hechos propios. Si las que tratan lo mismo van en contra de tu postura, reconsidérala: no la sostengas con un motivo de sentido común.`
 
 const JUDGE = `Revisas si la opinión de una persona simulada es verosímil para una persona real de Santiago con esos hechos. Sé escéptico: ante la duda, recházala.
 Recházala si:
@@ -58,6 +69,11 @@ const VERDICT = z.object({
   verosimil: z.boolean(),
   falla: z.string().describe(`Si no es verosímil, cuál: ${FLAWS.join(' | ')}`),
   problema: z.string().describe('Si no es verosímil, por qué, en una frase corta'),
+  encuesta_en_contra: z
+    .boolean()
+    .describe(
+      'Solo si no citó respaldo: true si alguna respuesta de la persona parecida trata lo mismo que la pregunta y va en contra de su postura',
+    ),
 })
 
 // The model sometimes cites the list numbers in its prose («(hechos 1 y 16)»); a person wouldn't.
@@ -224,10 +240,8 @@ Alternativas: ${input.opciones.join(' | ')}`
         cambiaria_si: output.cambiaria_si ?? '',
       }
       temas = output.temas.slice(0, 2)
-      problem = check(last, input.hechos, input.exigirRespaldo)
+      problem = check(last, input.hechos)
       feedback = problem
-      // An honest «nothing backs me» is final: retrying would only push the model to invent backing.
-      if (problem === NO_BACKING) break
       if (problem) continue
       const draft = last
       if (input.signal?.aborted) return null
@@ -242,13 +256,24 @@ Alternativas: ${input.opciones.join(' | ')}`
           system: JUDGE,
           signal: input.signal,
           schema: VERDICT,
-          prompt: `Hechos de la persona:\n${tag(input.hechos)}\n\nPregunta: ${input.pregunta}\nAlternativas: ${input.opciones.join(' | ')}\n\nPostura: ${draft.postura}\nMotivo: ${draft.motivo}\nRazones: ${draft.razones.join(' ')}${draft.respaldo.length ? `\nRespaldo citado: ${draft.respaldo.map((i) => input.hechos[i].texto).join(' · ')}` : ''}`,
+          prompt: `Hechos de la persona:\n${tag(input.hechos)}\n\nPregunta: ${input.pregunta}\nAlternativas: ${input.opciones.join(' | ')}\n\nPostura: ${draft.postura}\nMotivo: ${draft.motivo}\nRazones: ${draft.razones.join(' ')}${draft.respaldo.length ? `\nRespaldo citado: ${draft.respaldo.map((i) => input.hechos[i].texto).join(' · ')}` : '\nRespaldo citado: ninguno'}`,
         }),
       )
       input.onMetrics?.({
         inputTokens: vUsage.inputTokens ?? 0,
         outputTokens: vUsage.outputTokens ?? 0,
       })
+      // A survey answer on the topic that contradicts an unbacked stance is final: retrying would only push the
+      // model to invent backing.
+      if (
+        input.exigirRespaldo &&
+        sourceOf(draft, input.hechos) === 'situacion' &&
+        verdict.encuesta_en_contra
+      ) {
+        problem = NO_BACKING
+        feedback = null
+        break
+      }
       if (verdict.verosimil) break
       // The reviewer's category groups rejections in the summary; its sentence goes back to the agent as feedback.
       const flaw = FLAWS.find((f) => fold(verdict.falla).includes(fold(f).slice(0, 18)))
@@ -264,6 +289,7 @@ Alternativas: ${input.opciones.join(' | ')}`
   return {
     ...last,
     temas,
+    fuente: input.exigirRespaldo ? sourceOf(last, input.hechos) : null,
     hechos: last.hechos.map((i) => input.hechos[i].texto),
     respaldo_idx: last.respaldo,
     intentos: attempts,

@@ -972,6 +972,9 @@ export async function* simulateProject(input: {
             [],
           ),
         sin_razonar: explained.filter((id) => !agents[id].razonamiento).length,
+        por_situacion: withReasons.filter(
+          (a) => !a.razonamiento!.rechazo && a.razonamiento!.fuente === 'situacion',
+        ).length,
       },
       contraste_subq: options
         .map((o) => {
@@ -1213,13 +1216,18 @@ export function summarizeForModel(output: ProjectSnapshot | { error: string } | 
     filtro_de_razones: output.filtro,
     sin_respaldo: {
       agentes: output.sin_motivo,
-      nota: 'Agentes cuya postura no se apoya en una respuesta real de su persona parecida en encuestas, o que no pasó el filtro de sentido común. No se reparten entre las alternativas: repórtalos aparte y di por qué.',
+      nota: 'Agentes con una respuesta de encuesta sobre el mismo tema que contradice su postura, o que no pasaron el filtro de sentido común. No se reparten entre las alternativas: repórtalos aparte y di por qué.',
+    },
+    desde_su_situacion: {
+      agentes: output.filtro.por_situacion,
+      nota: 'Agentes sin ninguna pregunta de encuesta sobre el tema: su postura sale de sus hechos del censo y pasó el filtro. Sí se cuentan en las alternativas; dilo en una línea si son muchos.',
     },
     razones_de_agentes: output.explicados.slice(0, 16).map((e) => ({
       grupo: e.grupo,
       perfil: e.perfil,
       postura_inicial_subq: e.subq,
       postura_haiku: e.razonamiento.postura,
+      base: e.razonamiento.fuente === 'situacion' ? 'su situación (censo)' : 'encuesta',
       respaldo_de_encuesta: e.respaldo.map(
         (v) => `${v.encuesta}: «${v.pregunta}» → ${v.respuesta}`,
       ),

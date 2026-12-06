@@ -39,7 +39,15 @@ const JARGON =
 const AFFORD =
   /puedo pagar|lo puedo pagar|me alcanza|pesa poco|no me pesa|no es tanto|no es mucho|puedo costear|me lo puedo permitir|tengo trabajo estable|no me complica pagar/
 
-export const NO_BACKING = 'ninguna respuesta de su persona parecida respalda su postura'
+export const NO_BACKING =
+  'una respuesta de su persona parecida sobre el mismo tema va en contra de su postura'
+
+export type Source = 'encuesta' | 'situacion'
+
+// A survey answer of the similar person is the strongest backing. When none touches the question (no survey asks
+// about a 5-storey building), the person's own census facts are what is left, and the stance is labeled that way.
+export const sourceOf = (draft: Draft, facts: Fact[]): Source =>
+  draft.respaldo.some((i) => facts[i] && !facts[i].propio) ? 'encuesta' : 'situacion'
 
 // A stance must match how the change touches the person: support needs a gain, rejection a loss, indifference neither.
 export function consistent(stance: string, efecto: Effect | null) {
@@ -55,15 +63,13 @@ export function consistent(stance: string, efecto: Effect | null) {
 }
 
 // Rules a person's stance must meet regardless of what the model says about itself. Returns the first broken rule.
-// With backing required, the stance must rest on something a real person answered in a survey, not on common sense.
-export function check(draft: Draft, facts: Fact[], backing = false): string | null {
+export function check(draft: Draft, facts: Fact[]): string | null {
   const said = fold([draft.motivo, ...draft.razones, draft.cambiaria_si].join(' '))
   const stance = side(draft.postura)
   if (!draft.motivo.trim()) return 'sin motivo concreto'
   if (JARGON.test(said)) return 'habla con categorías de encuesta, no como persona'
   const own = draft.hechos.filter((i) => facts[i]?.propio)
   if (!own.length) return 'no se apoya en ningún hecho propio'
-  if (backing && !draft.respaldo.some((i) => facts[i] && !facts[i].propio)) return NO_BACKING
   if ((stance === 'neutral' || stance === 'apoya') && AFFORD.test(said))
     return 'confunde poder pagarlo con que no le afecte'
   return consistent(draft.postura, draft.efecto)

@@ -519,6 +519,13 @@ function AgentCard({ agent, options }: { agent: Explained; options: string[] }) 
         </p>
       )}
 
+      {!r.rechazo && r.fuente === 'situacion' && (
+        <p className="muted small">
+          Ninguna pregunta de encuesta trata esto: su postura sale de su situación (censo), no de
+          una respuesta de encuesta.
+        </p>
+      )}
+
       {(agent.respaldo ?? []).length > 0 && (
         <section className="agent-backing small">
           <h4 className="section-label">Respaldo · lo que respondió su persona parecida</h4>

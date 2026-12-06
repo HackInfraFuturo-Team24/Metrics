@@ -23,6 +23,7 @@ export type Verdict = {
   rings: Ring[]
   agentes: number | null
   sinRespaldo: number | null
+  porSituacion: number | null
   building: { etapa: Etapa; pisos: number | null; nombre: string } | null
 }
 
@@ -90,6 +91,7 @@ export function verdictOf(flow: Flow): Verdict | null {
     rings,
     agentes: output?.agentes ?? null,
     sinRespaldo: output ? (output.sin_motivo ?? 0) : null,
+    porSituacion: output?.filtro?.por_situacion ?? null,
     building: drawn ? { etapa: drawn.etapa, pisos: drawn.pisos, nombre: drawn.nombre } : null,
   }
 }
@@ -131,7 +133,10 @@ export function VerdictCard({ verdict }: { verdict: Verdict }) {
         {verdict.agentes !== null && (
           <p className="muted small">
             Simulación de {verdict.agentes} agentes
-            {verdict.sinRespaldo ? ` · ${verdict.sinRespaldo} sin respaldo de encuesta` : ''}
+            {verdict.porSituacion
+              ? ` · ${verdict.porSituacion} sin pregunta de encuesta sobre el tema, desde su situación`
+              : ''}
+            {verdict.sinRespaldo ? ` · ${verdict.sinRespaldo} sin respaldo` : ''}
           </p>
         )}
       </div>
