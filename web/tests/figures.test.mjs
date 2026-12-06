@@ -21,6 +21,7 @@ test('money, percentages, thousands and counts are highlighted', () => {
     '74 de 200',
   ])
   assert.deepEqual(figures('Viven 1.234 personas'), ['1.234'])
+  assert.deepEqual(figures('un alza de 200 pesos'), ['200 pesos'])
 })
 
 test('plain years and small numbers are not highlighted', () => {

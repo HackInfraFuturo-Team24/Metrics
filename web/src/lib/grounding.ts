@@ -34,7 +34,7 @@ export const effectOf = (raw: string | undefined): Effect | null => {
 }
 
 const JARGON =
-  /\bdecil|pobreza|no pobre|\bocupad[oa]s?\b|\burban[oa]\b|casen|enma|enusc|injuv|\bcep\b|\bebs\b|encuesta|persona parecida|mi perfil/
+  /\bdecil|\bquintil|pobreza|no pobre|\bocupad[oa]s?\b|\burban[oa]\b|casen|enma|enusc|injuv|\bcep\b|\bebs\b|encuesta|persona parecida|mi perfil/
 
 const AFFORD =
   /puedo pagar|lo puedo pagar|me alcanza|pesa poco|no me pesa|no es tanto|no es mucho|puedo costear|me lo puedo permitir|tengo trabajo estable|no me complica pagar/

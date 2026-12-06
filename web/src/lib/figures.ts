@@ -2,7 +2,7 @@ type Node = { type: string; value?: string; children?: Node[]; data?: Record<str
 
 // Money, percentages, thousands and «N de M» counts: the figures a reader scans for.
 const FIGURE =
-  /(\$\s?\d[\d.]*(?:,\d+)?|\d+(?:[.,]\d+)?\s?%|\b\d{1,3}(?:\.\d{3})+\b|\b\d+ de \d+\b)/g
+  /(\$\s?\d[\d.]*(?:,\d+)?|\b\d[\d.]*\s(?:pesos|mil pesos|UF)\b|\d+(?:[.,]\d+)?\s?%|\b\d{1,3}(?:\.\d{3})+\b|\b\d+ de \d+\b)/g
 
 export function split(node: Node): Node[] {
   const value = node.value ?? ''

@@ -30,6 +30,8 @@ test('the case the user found: indifference because she can afford it', () => {
 test('survey jargon is rejected even with a plausible stance', () => {
   const draft = { ...base, postura: 'Rechaza', efecto: 'perjudica', razones: ['Soy del decil 2.'] }
   assert.match(check(draft, facts), /categorías de encuesta/)
+  const quintile = { ...draft, razones: ['Mi hogar tiene ingresos altos y quintil IV.'] }
+  assert.match(check(quintile, facts), /categorías de encuesta/)
 })
 
 test('affordability never justifies indifference or support', () => {

@@ -1,4 +1,5 @@
 import type { ToolOutput } from '#/lib/chat-types'
+import { Icon } from '../icons'
 import { InspectorButton, useInspector } from '../inspector'
 
 const number = new Intl.NumberFormat('es-CL')
@@ -299,10 +300,26 @@ const STANCE_COLORS: Record<string, string> = {
 type Simulation = Extract<ToolOutput<'simularProyecto'>, { error: null }>
 
 const PALETTE = ['#2563eb', '#f59e0b', '#10b981', '#ef4444', '#8b5cf6', '#64748b']
+// Options the chat writes itself («Lo acepta a regañadientes») get a color from what they mean, so a rejection is
+// never painted green just because of its position in the list.
+const SENSE: [RegExp, string][] = [
+  [/dejar[ií]a|evad|protest|muy en contra|rechaza mucho/i, 'var(--negative)'],
+  [/rechaz|en contra|desacuerdo|no lo acepta/i, 'color-mix(in srgb, var(--negative) 60%, white)'],
+  [/rega[ñn]adientes|con dudas|condici|depende|pero/i, 'var(--warning)'],
+  [/indiferente|lo mismo|no sabe|ni de acuerdo/i, '#d4d4d8'],
+  [/sin problema|apoya mucho|muy de acuerdo|totalmente/i, 'var(--positive)'],
+  [
+    /acepta|apoy|a favor|de acuerdo|seguir|pagar/i,
+    'color-mix(in srgb, var(--positive) 55%, white)',
+  ],
+]
+
 const colorFor = (option: string | null, options: string[]) =>
   !option
     ? '#a1a1aa'
-    : (STANCE_COLORS[option] ?? PALETTE[Math.max(options.indexOf(option), 0) % PALETTE.length])
+    : (STANCE_COLORS[option] ??
+      SENSE.find(([re]) => re.test(option))?.[1] ??
+      PALETTE[Math.max(options.indexOf(option), 0) % PALETTE.length])
 
 // Bars and legend hatch «Sin respaldo» so it never reads as one more grey stance; map dots need a solid fill.
 const paint = (option: string, options: string[]) =>
@@ -464,110 +481,111 @@ type Explained = Simulation['explicados'][number]
 // The stance that counts in the bars: one that failed the filter counts as «Sin respaldo».
 const counted = (e: Explained) => (e.razonamiento.rechazo ? 'Sin respaldo' : e.razonamiento.postura)
 
+function Answers({ items }: { items: Explained['valores'] }) {
+  return (
+    <ul className="agent-values small">
+      {items.map((v) => (
+        <li key={v.encuesta + v.pregunta}>
+          <span className="muted">
+            {v.encuesta} · {v.pregunta}
+          </span>{' '}
+          → <b>{v.respuesta}</b>
+        </li>
+      ))}
+    </ul>
+  )
+}
+
+const EFFECT: Record<string, string> = {
+  beneficia: 'le beneficia',
+  perjudica: 'le perjudica',
+  'no afecta': 'no le afecta',
+  mixto: 'le afecta en ambos sentidos',
+}
+
 function AgentCard({ agent, options }: { agent: Explained; options: string[] }) {
-  const initial = agent.subq
+  const r = agent.razonamiento
+  const stance = counted(agent)
+  const last = agent.pasos.at(-1)?.postura
   return (
     <div className="agent-card">
-      <p className="small">
-        <b>{agent.perfil}</b> · {agent.grupo}
-      </p>
-      <p className="muted small">{agent.ubicacion}</p>
-      {(agent.respaldo ?? []).length > 0 && (
-        <div className="agent-backing small">
-          <p className="muted">Respaldo: lo que respondió su persona parecida</p>
-          <ul>
-            {agent.respaldo.map((v) => (
-              <li key={v.encuesta + v.pregunta}>
-                <span className="muted">
-                  {v.encuesta} · {v.pregunta}
-                </span>{' '}
-                → <b>{v.respuesta}</b>
-              </li>
-            ))}
-          </ul>
-        </div>
-      )}
-      {agent.valores.length > 0 && (
-        <p className="muted small">
-          Todas las respuestas de su persona parecida (otra persona real, de su comuna, sexo, edad y
-          transporte):
+      <div className="agent-stance">
+        <span
+          className="stance-badge"
+          style={{ '--stance': colorFor(stance, options) } as React.CSSProperties}
+        >
+          {stance}
+        </span>
+        {r.efecto && !r.rechazo && <span className="muted small">{EFFECT[r.efecto]}</span>}
+      </div>
+      {r.motivo && <p className="agent-motive">{r.motivo}</p>}
+      {r.rechazo && (
+        <p className="agent-filter small">
+          No pasó el filtro tras {r.intentos} intentos: {r.rechazo}
+          {r.detalle ? ` (${r.detalle})` : ''}. Había dicho «{r.postura}»; no se cuenta en ninguna
+          alternativa.
         </p>
       )}
-      {agent.valores.length > 0 && (
-        <ul className="agent-values small">
-          {agent.valores.map((v) => (
-            <li key={v.encuesta + v.pregunta}>
-              <span className="muted">
-                {v.encuesta} · {v.pregunta}
-              </span>{' '}
-              → <b>{v.respuesta}</b>
-            </li>
+
+      {(agent.respaldo ?? []).length > 0 && (
+        <section className="agent-backing small">
+          <h4 className="section-label">Respaldo · lo que respondió su persona parecida</h4>
+          <Answers items={agent.respaldo} />
+        </section>
+      )}
+
+      <section>
+        <h4 className="section-label">Razones</h4>
+        <ul className="agent-reasons small">
+          {r.razones.map((reason) => (
+            <li key={reason}>{reason}</li>
           ))}
         </ul>
-      )}
-      <p className="small">
-        <span className="pill">Haiku</span>{' '}
-        <b style={{ color: colorFor(counted(agent), options) }}>●</b> {counted(agent)}
-        {agent.razonamiento.rechazo && (
-          <span className="muted"> · había dicho «{agent.razonamiento.postura}»</span>
+        {r.cambiaria_si && (
+          <p className="muted small">
+            <b>Cambiaría si:</b> {r.cambiaria_si}
+          </p>
         )}
-        {initial && (
-          <span className="muted">
-            {' '}
-            · SubQ había dicho: {initial}
-            {agent.pasos.length > 1 ? ` · tras conversar: ${agent.pasos.at(-1)?.postura}` : ''}
-          </span>
-        )}
-      </p>
-      {agent.razonamiento.motivo && (
+      </section>
+
+      <section>
+        <h4 className="section-label">Quién es</h4>
         <p className="small">
-          <span className="muted">Motivo concreto:</span> {agent.razonamiento.motivo}
-          {agent.razonamiento.efecto && (
-            <span className="muted">
-              {' '}
-              · le{' '}
-              {agent.razonamiento.efecto === 'no afecta'
-                ? 'da lo mismo: no le afecta'
-                : agent.razonamiento.efecto}
-            </span>
-          )}
+          <b>{agent.perfil}</b> · {agent.grupo}
         </p>
-      )}
-      {agent.razonamiento.rechazo ? (
+        <p className="muted small">{agent.ubicacion}</p>
+        {/* Results saved before the fact list existed have no hechos. */}
+        {(r.hechos ?? []).length > 0 && (
+          <p className="muted small">Se basa en: {r.hechos.join(' · ')}</p>
+        )}
+      </section>
+
+      <section>
+        <h4 className="section-label">Comparación y conversación</h4>
         <p className="muted small">
-          No pasó el filtro tras {agent.razonamiento.intentos} intentos:{' '}
-          {agent.razonamiento.rechazo}
-          {agent.razonamiento.detalle ? ` (${agent.razonamiento.detalle})` : ''}. No se cuenta en
-          ninguna alternativa.
+          {agent.subq ? `SubQ, por su cuenta, había dicho «${agent.subq}». ` : ''}
+          {r.intentos > 1 && !r.rechazo ? `Pasó el filtro al intento ${r.intentos}. ` : ''}
+          {agent.pasos.length > 1 && last ? `Tras conversar: «${last}».` : ''}
         </p>
-      ) : (
-        agent.razonamiento.intentos > 1 && (
-          <p className="muted small">Pasó el filtro al intento {agent.razonamiento.intentos}.</p>
-        )
-      )}
-      <ul className="agent-reasons small">
-        {agent.razonamiento.razones.map((r) => (
-          <li key={r}>{r}</li>
-        ))}
-      </ul>
-      {/* Results saved before the fact list existed have no hechos. */}
-      {(agent.razonamiento.hechos ?? []).length > 0 && (
-        <p className="muted small">Se basa en: {agent.razonamiento.hechos.join(' · ')}</p>
-      )}
-      <p className="muted small">Cambiaría si: {agent.razonamiento.cambiaria_si}</p>
-      {agent.pasos.length > 1 && (
-        <ol className="trajectory small">
-          {agent.pasos.map((step, i) => (
-            <li key={i}>
-              <span className="muted">{i === 0 ? 'Inicio' : `R${i}`}</span>
-              {step.escucho && <span className="muted">escuchó {step.escucho} →</span>}
-              <b style={{ color: colorFor(step.postura, options) }}>●</b> {step.postura}
-              {step.rechazo !== null && (
-                <span className="muted"> · P(rechazo) {percent.format(step.rechazo)}</span>
-              )}
-            </li>
-          ))}
-        </ol>
+        {agent.pasos.length > 1 && (
+          <ol className="trajectory small">
+            {agent.pasos.map((step, i) => (
+              <li key={i}>
+                <span className="muted">{i === 0 ? 'Inicio' : `R${i}`}</span>
+                {step.escucho && <span className="muted">escuchó {step.escucho} →</span>}
+                <b style={{ color: colorFor(step.postura, options) }}>●</b> {step.postura}
+              </li>
+            ))}
+          </ol>
+        )}
+      </section>
+
+      {agent.valores.length > 0 && (
+        <details className="agent-all small">
+          <summary>Todas las respuestas de su persona parecida ({agent.valores.length})</summary>
+          <p className="muted">Otra persona real, de su comuna, sexo, edad y transporte.</p>
+          <Answers items={agent.valores} />
+        </details>
       )}
     </div>
   )
@@ -628,9 +646,15 @@ function CalibrationTable({ rows }: { rows: Simulation['calibracion'] }) {
   )
 }
 
-const lead = (d?: Record<string, number>) => {
+function Lead({ d, options }: { d?: Record<string, number>; options: string[] }) {
   const top = topOption(d)
-  return top ? `«${top[0]}» ${percent.format(top[1])}` : ''
+  if (!top) return null
+  return (
+    <span className="lead">
+      <b style={{ color: colorFor(top[0], options) }}>●</b> {top[0]}{' '}
+      <span className="figure">{percent.format(top[1])}</span>
+    </span>
+  )
 }
 
 function ExplainedList({ output }: { output: Simulation }) {
@@ -786,6 +810,7 @@ export function ProjectSimulationView({ output }: { output: ToolOutput<'simularP
   const { grupos, puntos, explicados, referencias, opciones } = output
   const done = output.fase === 'lista'
   const conversed = output.rondasTotal > 0 && output.ronda > 0
+  const overall = output.rondas[0]?.distribucion
   const openAgent = (id: number) => {
     const agent = explicados.find((e) => e.id === id)
     if (agent)
@@ -797,11 +822,31 @@ export function ProjectSimulationView({ output }: { output: ToolOutput<'simularP
   }
   return (
     <div className="project-sim">
-      <p className="lede">
-        <span className="pill sim">Simulación</span> {output.agentes} agentes ·{' '}
-        {output.espacial ? `por distancia, ${output.comuna}` : `vecinos de ${output.comuna}`} · SubQ
-        Snap 1.3
-      </p>
+      <header className="sim-head">
+        <span className="pill sim">Simulación</span>
+        <span className="sim-title">
+          {output.agentes} agentes ·{' '}
+          {output.espacial ? `por distancia, ${output.comuna}` : `vecinos de ${output.comuna}`}
+        </span>
+        <span className="sim-engines muted small">
+          <Icon name="agents" /> Haiku + SubQ
+        </span>
+      </header>
+      {done && (
+        <div className="sim-stats">
+          <span>
+            <span className="figure">
+              {output.agentes - (output.sin_motivo ?? 0)} de {output.agentes}
+            </span>{' '}
+            con respaldo de encuesta
+          </span>
+          {overall && (
+            <span>
+              Más común: <Lead d={overall} options={opciones} />
+            </span>
+          )}
+        </div>
+      )}
       {output.valores.length > 0 && output.agentes_con_valores === 0 && (
         <p className="tool-body error small">
           El cruce con encuestas falló{output.error_cruce ? ` (${output.error_cruce})` : ''}: los
@@ -827,13 +872,15 @@ export function ProjectSimulationView({ output }: { output: ToolOutput<'simularP
               <div className="ring-head">
                 <b>{g.nombre}</b>
                 <span className="muted small">
-                  {g.agentes} agentes{first ? ` · ${lead(first)}` : ''}
+                  {g.agentes} agentes · <Lead d={first} options={opciones} />
                 </span>
               </div>
               <StanceBar distribucion={first} options={opciones} />
               {conversed && (
                 <div className="ring-after">
-                  <span className="muted small">Tras conversar · {lead(last)}</span>
+                  <span className="muted small">
+                    Tras conversar · <Lead d={last} options={opciones} />
+                  </span>
                   <StanceBar distribucion={last} options={opciones} />
                 </div>
               )}
@@ -843,8 +890,9 @@ export function ProjectSimulationView({ output }: { output: ToolOutput<'simularP
       </div>
       <p className="legend-row small">
         {opciones.map((stance) => (
-          <span key={stance}>
+          <span key={stance} data-empty={(overall?.[stance] ?? 0) === 0 || undefined}>
             <i className="swatch" style={{ background: paint(stance, opciones) }} /> {stance}
+            {overall && <span className="muted"> {percent.format(overall[stance] ?? 0)}</span>}
           </span>
         ))}
       </p>
@@ -856,6 +904,7 @@ export function ProjectSimulationView({ output }: { output: ToolOutput<'simularP
               title={`Razones de ${explicados.length} agentes`}
               content={<ExplainedList output={output} />}
             >
+              <Icon name="agents" />
               Razones de {explicados.length} agentes
             </InspectorButton>
           )}
@@ -865,6 +914,7 @@ export function ProjectSimulationView({ output }: { output: ToolOutput<'simularP
               title="Calibración del tema"
               content={<CalibrationTable rows={output.calibracion} />}
             >
+              <Icon name="check" />
               Calibración del tema
             </InspectorButton>
           )}
@@ -874,6 +924,7 @@ export function ProjectSimulationView({ output }: { output: ToolOutput<'simularP
               title="Precedentes reales"
               content={<Precedents referencias={referencias} />}
             >
+              <Icon name="pin" />
               Precedentes reales
             </InspectorButton>
           )}
@@ -882,6 +933,7 @@ export function ProjectSimulationView({ output }: { output: ToolOutput<'simularP
             title="Cómo se armó"
             content={<Method output={output} />}
           >
+            <Icon name="layers" />
             Cómo se armó
           </InspectorButton>
         </div>

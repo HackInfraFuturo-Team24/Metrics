@@ -741,11 +741,73 @@ code {
 
 .agent-card {
   display: grid;
+  gap: 14px;
+}
+
+.agent-card section {
+  display: grid;
   gap: 4px;
-  margin: 0 0 12px;
-  padding: 10px 12px;
-  border: 1px solid var(--line);
-  border-radius: 10px;
+}
+
+.agent-card p,
+.agent-card ul,
+.agent-card ol {
+  margin: 0;
+}
+
+.section-label {
+  margin: 0 0 2px;
+  color: var(--muted);
+  font-size: 0.6875rem;
+  font-weight: 600;
+  letter-spacing: 0.04em;
+  text-transform: uppercase;
+}
+
+.agent-stance {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px;
+}
+
+.stance-badge {
+  padding: 3px 10px;
+  border-radius: 99px;
+  background: color-mix(in srgb, var(--stance) 18%, transparent);
+  color: var(--ink);
+  font-size: 0.8125rem;
+  font-weight: 600;
+  box-shadow: inset 0 0 0 1px color-mix(in srgb, var(--stance) 45%, transparent);
+}
+
+.agent-motive {
+  color: var(--ink);
+  font-size: 0.9375rem;
+  line-height: 1.5;
+}
+
+.agent-filter {
+  padding: 8px 10px;
+  border-radius: 8px;
+  background: var(--soft-2);
+  color: var(--muted);
+}
+
+.agent-reasons {
+  display: grid;
+  gap: 6px;
+  padding-left: 1.1rem;
+  line-height: 1.5;
+}
+
+.agent-all summary {
+  color: var(--muted);
+  cursor: pointer;
+}
+
+.agent-all[open] summary {
+  margin-bottom: 6px;
 }
 
 .agent-card p {
@@ -1334,12 +1396,7 @@ body * {
   background: var(--bg);
 }
 
-.models .brand-icon {
-  fill: var(--brand);
-  stroke: none;
-}
-
-.models svg {
+.models .glyph {
   flex: none;
   width: 20px;
   height: 20px;
@@ -1350,8 +1407,9 @@ body * {
   stroke-linejoin: round;
 }
 
-.models li.active svg {
-  stroke: var(--ink);
+.models li > svg {
+  flex: none;
+  margin-top: 1px;
 }
 
 .models div {
@@ -1416,9 +1474,14 @@ body * {
 
 .legend-row {
   display: flex;
-  gap: 16px;
+  flex-wrap: wrap;
+  gap: 6px 16px;
   margin: 8px 0 0;
-  color: var(--muted);
+  color: var(--ink-2);
+}
+
+.legend-row [data-empty] {
+  opacity: 0.45;
 }
 
 .swatch {
@@ -1607,4 +1670,43 @@ body * {
   overflow: auto;
   white-space: pre-wrap;
   font: 0.8125rem/1.5 var(--mono);
+}
+
+.sim-head {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px;
+  margin: 0 0 10px;
+}
+
+.sim-title {
+  font-size: 0.9375rem;
+  font-weight: 600;
+}
+
+.sim-engines {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  margin-left: auto;
+}
+
+.sim-stats {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px 20px;
+  margin: 0 0 12px;
+  padding: 10px 12px;
+  border-radius: 10px;
+  background: var(--soft);
+  font-size: 0.875rem;
+}
+
+.lead {
+  color: var(--ink);
+}
+
+.inspector-links .inspector-link .glyph {
+  color: var(--muted);
 }
