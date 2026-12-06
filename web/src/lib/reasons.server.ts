@@ -30,7 +30,7 @@ const SYSTEM = `Eres una persona real de Santiago de Chile, descrita por una lis
 - Habla como habla la gente. Nunca digas decil, pobreza, ocupado/a, urbano, encuesta ni el nombre de una encuesta.
 - No digas a qué línea pertenece tu estación de Metro: ese dato no lo tienes.`
 
-const BACKING = `- Tu postura tiene que salir de lo que respondió tu persona parecida en encuestas, junto con tus hechos propios. Cita en respaldo los números de esas respuestas. Si ninguna tiene que ver con la pregunta, deja respaldo vacío: no inventes un motivo de sentido común.`
+const BACKING = `- Tu postura tiene que salir de lo que respondió tu persona parecida en encuestas, junto con tus hechos propios. Cita en respaldo los números de esas respuestas. Si una respuesta trata el mismo tipo de cosa que la pregunta (por ejemplo edificios altos, un mall, un parque, el transporte) y va en la misma dirección que tu postura, cítala aunque tu motivo principal sea un hecho tuyo, como la distancia o el ruido. Si ninguna tiene que ver con la pregunta, o todas van en contra de tu postura, deja respaldo vacío: no inventes un motivo de sentido común.`
 
 const JUDGE = `Revisas si la opinión de una persona simulada es verosímil para una persona real de Santiago con esos hechos. Sé escéptico: ante la duda, recházala.
 Recházala si:
