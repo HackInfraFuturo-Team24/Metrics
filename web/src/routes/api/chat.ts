@@ -184,7 +184,7 @@ export const Route = createFileRoute('/api/chat')({
                 return undefined
               }
               if (
-                part.type === 'tool-result' ||
+                (part.type === 'tool-result' && !part.preliminary) ||
                 part.type === 'tool-error' ||
                 part.type === 'tool-output-denied'
               ) {

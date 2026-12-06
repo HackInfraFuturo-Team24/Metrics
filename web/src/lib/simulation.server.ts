@@ -994,8 +994,9 @@ export async function* simulateProject(input: {
     })
   })
   explicando = false
-  pushEvent('agents_explained', `${razonados} agentes evaluados con respaldo`, {
-    respaldados: agents.filter((a) => a.historia[0] !== NO_MOTIVE).length,
+  const respaldados = agents.filter((a) => a.historia[0] !== NO_MOTIVE).length
+  pushEvent('agents_explained', `${respaldados} de ${razonados} agentes evaluados con respaldo`, {
+    respaldados,
     sin_respaldo: agents.filter((a) => a.historia[0] === NO_MOTIVE).length,
   })
   if (calibration && input.rondas === 0 && !input.signal?.aborted) await calibration

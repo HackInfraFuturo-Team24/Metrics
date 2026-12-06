@@ -333,7 +333,12 @@ export async function* backtest(
     yield snapshot()
   }
   const final = snapshot()
-  if (final.listo && !options?.signal?.aborted && final.resumen.casos > 0) {
+  if (
+    final.listo &&
+    !options?.signal?.aborted &&
+    final.resumen.casos > 0 &&
+    final.casos.every((c) => c.error === null)
+  ) {
     cache.set(key, { at: Date.now(), snapshot: final })
   }
   yield final

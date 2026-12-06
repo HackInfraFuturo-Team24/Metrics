@@ -134,12 +134,12 @@ export function escapeLike(value: string): string {
 const chatMessageSchema = z.object({
   id: z.string().min(1).max(128),
   role: z.enum(['user', 'assistant', 'system']),
-  parts: z.array(z.record(z.string(), z.unknown())).max(120),
+  parts: z.array(z.record(z.string(), z.unknown())).max(2000),
   metadata: z.unknown().optional(),
 })
 
 export const chatRequestSchema = z.object({
-  messages: z.array(chatMessageSchema).min(1).max(40),
+  messages: z.array(chatMessageSchema).min(1).max(1000),
   hitl: z.boolean().optional(),
 })
 

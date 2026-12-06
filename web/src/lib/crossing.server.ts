@@ -231,6 +231,7 @@ export async function matchValues(valores: Valor[], targets: Target[]) {
     bySurvey.set(v.encuesta, [...(bySurvey.get(v.encuesta) ?? []), v.variable])
   }
   const answers: Answer[][] = targets.map(() => [])
+  const failed: string[] = []
   for (const [survey, variables] of bySurvey) {
     const spec = SPECS[survey]
     const keys = new Map<string, number[]>()
@@ -251,14 +252,14 @@ export async function matchValues(valores: Valor[], targets: Target[]) {
     // Cap candidate pool per survey while keeping matching-comuna respondents first so lateral joins stay under 8s.
     const rows = await readOnly(
       (sql) => sql<{ g: number; valores: Answer[] | null }[]>`
-        with latest as (
-          select ${spec.edition ? sql`max(${sql(spec.edition)})::text` : sql`null::text`} as edicion
-          from public.${sql(spec.table)}
+        with asked as materialized (
+          select a.* from (${respondents(sql, spec)}) a
+          where exists (select 1 from jsonb_array_elements_text(${sql.json(variables)}) as y(var) where a.respuestas ? y.var)
         ),
+        latest as (select max(edicion) as edicion from asked),
         r as materialized (
-          select a.* from (${respondents(sql, spec)}) a, latest
-          where (latest.edicion is null or a.edicion = latest.edicion)
-            and exists (select 1 from jsonb_array_elements_text(${sql.json(variables)}) as y(var) where a.respuestas ? y.var)
+          select a.* from asked a, latest
+          where latest.edicion is null or a.edicion = latest.edicion
           order by ${spec.comuna && targetComunas.length ? sql`(a.comuna = any(${targetComunas})) desc,` : sql``} random()
           limit 3500
         ),
@@ -300,7 +301,7 @@ export async function matchValues(valores: Valor[], targets: Target[]) {
         ) m`,
       16,
     ).catch((err: unknown) => {
-      console.warn(`matchValues failed for ${survey}`, String(err).slice(0, 200))
+      failed.push(`${survey}: ${String(err).slice(0, 120)}`)
       return null
     })
     if (!rows) continue
@@ -311,6 +312,15 @@ export async function matchValues(valores: Valor[], targets: Target[]) {
       list.forEach((agent, j) => answers[agent].push(...(found[j] ?? [])))
     })
   }
+  // The caller treats a throw as «no survey backing»: agents then reason from their own facts instead of all ending «Sin respaldo».
+  if (valores.length && answers.every((a) => a.length === 0))
+    throw new Error(
+      failed.length
+        ? `No se pudo cruzar con las encuestas (${failed.join('; ')})`
+        : bySurvey.size
+          ? 'Nadie en las encuestas respondió esas preguntas'
+          : 'Las encuestas pedidas no están en esta base',
+    )
   return answers
 }
 

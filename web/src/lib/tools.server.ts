@@ -595,7 +595,9 @@ export const tools = {
         .min(1)
         .max(2_147_483_647)
         .optional()
-        .describe('Semilla para reproducir exactamente los mismos agentes entre escenarios'),
+        .describe(
+          'Semilla de la red de conversación y del muestreo de vecinos. No fija quiénes son los agentes ni sus respuestas: dos corridas con la misma semilla no son las mismas personas',
+        ),
     }),
     execute: async function* (
       {
