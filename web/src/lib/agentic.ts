@@ -229,6 +229,15 @@ export function friendlyError(
   context: ErrorContext = 'tool',
 ): FriendlyError {
   const text = (raw ?? '').trim()
+  if (/Invalid input for tool|InvalidToolInput|Type validation failed/i.test(text)) {
+    return {
+      title: 'El asistente armó mal el pedido',
+      message:
+        'Pidió la herramienta con datos que no calzan y lo va a corregir en el paso siguiente.',
+      detail: text,
+      tone: 'warn',
+    }
+  }
   if (/versión rápida/i.test(text)) {
     return {
       title: 'Cambiado a panel rápido',

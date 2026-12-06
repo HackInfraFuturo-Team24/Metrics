@@ -228,3 +228,13 @@ describe('asking for approval only when the model chose to simulate', () => {
     assert.equal(userAskedFor(turns, 'simularProyecto'), false)
   })
 })
+
+describe('friendlyError for a malformed tool call', () => {
+  it('does not show the raw validation error', () => {
+    const err = friendlyError(
+      'AI_InvalidToolInputError: Invalid input for tool simularProyecto: AI_TypeValidationError: Type validation failed',
+      'sim',
+    )
+    assert.equal(err.title, 'El asistente armó mal el pedido')
+  })
+})

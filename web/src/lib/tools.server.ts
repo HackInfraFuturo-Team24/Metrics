@@ -2,7 +2,7 @@ import { tool } from 'ai'
 import { z } from 'zod'
 import { escapeLike } from './agentic'
 import { listTables } from './catalog.server'
-import { CROSS_SURVEYS } from './crossing.server'
+import { CROSS_SURVEYS, type CrossSurvey } from './crossing.server'
 import { readOnly } from './db.server'
 import {
   askSubq,
@@ -563,11 +563,11 @@ export const tools = {
           'Otra comuna, lejos del proyecto, para comparar, ej. Puente Alto. Solo con lat y lon.',
         ),
       valores: z
-        .array(z.object({ encuesta: z.enum(CROSS_SURVEYS), variable: z.string() }))
+        .array(z.object({ encuesta: z.string(), variable: z.string() }))
         .max(8)
         .optional()
         .describe(
-          'Preguntas de encuestas relacionadas con el tema, tal como las devuelve buscarPreguntas (encuesta y código de variable). Ej. para un data center: preocupación por el agua (ENMA), confianza en empresas (CEP). De 2 a 6.',
+          `Preguntas de encuestas relacionadas con el tema, tal como las devuelve buscarPreguntas (encuesta y código de variable). Solo sirven las de ${CROSS_SURVEYS.join(', ')}: las de otras encuestas se descartan. Ej. para un data center: preocupación por el agua (ENMA), confianza en empresas (CEP). De 2 a 6.`,
         ),
       pregunta: z
         .string()
@@ -630,7 +630,9 @@ export const tools = {
           lat,
           lon,
           contraste,
-          valores,
+          valores: valores?.filter((v): v is { encuesta: CrossSurvey; variable: string } =>
+            (CROSS_SURVEYS as readonly string[]).includes(v.encuesta),
+          ),
           pregunta,
           opciones,
           semilla,
