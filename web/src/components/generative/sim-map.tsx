@@ -9,15 +9,25 @@ type Scale = 'cerca' | 'todo'
 const NEAR_PX = 0.132
 const HALF_W = 300
 const HALF_H = 196
+const EDGE_X = 312
+const EDGE_Y = 202
+const clamp = (v: number, edge: number) => Math.max(-edge, Math.min(edge, v))
+const quantile = (values: number[], q: number) => {
+  const sorted = values.reduce<number[]>((acc, v) => {
+    const at = acc.findIndex((x) => x > v)
+    return at < 0 ? [...acc, v] : [...acc.slice(0, at), v, ...acc.slice(at)]
+  }, [])
+  return sorted[Math.floor(q * (sorted.length - 1))] ?? 0
+}
 const NO_MOTIVE = 'Sin respaldo'
 
 const shapes = new Map<string, Promise<string[]>>()
-const shapesFor = (lat: number, lon: number, radio: number) => {
-  const key = `${lat.toFixed(5)},${lon.toFixed(5)},${Math.round(radio / 100)}`
+const shapesFor = (lat: number, lon: number, ancho: number, alto: number) => {
+  const key = `${lat.toFixed(5)},${lon.toFixed(5)},${Math.round(ancho / 100)},${Math.round(alto / 100)}`
   if (!shapes.has(key))
     shapes.set(
       key,
-      getMapShapes({ data: { lat, lon, radio } }).catch(() => {
+      getMapShapes({ data: { lat, lon, ancho, alto } }).catch(() => {
         shapes.delete(key)
         return []
       }),
@@ -124,10 +134,25 @@ export function SimMap({
   const [playing, setPlaying] = useState(false)
   const [note, setNote] = useState<{ n: number; id: number | null }>({ n: 0, id: null })
 
-  const far = (axis: 'x' | 'y') => Math.max(1100, ...puntos.map((p) => Math.abs(p[axis]))) * 1.06
+  // Most agents fill the frame; the few far ones sit on its edge instead of shrinking the whole sector.
+  const far = (axis: 'x' | 'y') =>
+    Math.max(
+      1300,
+      quantile(
+        puntos.map((p) => Math.abs(p[axis])),
+        0.85,
+      ) * 1.15,
+    )
   const reach = { x: far('x'), y: far('y') }
-  const radius = Math.max(...puntos.map((p) => Math.hypot(p.x, p.y)), 1100) * 1.06
-  const { k, at } = projector(scale, reach)
+  const { k, at: project } = projector(scale, reach)
+  const at = (x: number, y: number) => {
+    const [px, py] = project(x, y)
+    return [clamp(px, EDGE_X), clamp(py, EDGE_Y)] as const
+  }
+  const outside = puntos.filter((p) => {
+    const [px, py] = project(p.x, p.y)
+    return Math.abs(px) > EDGE_X || Math.abs(py) > EDGE_Y
+  }).length
   const byId = new Map(explicados.map((e) => [e.id, e]))
   const done = output.fase === 'lista'
   const talked =
@@ -224,7 +249,11 @@ export function SimMap({
               {centro ? (
                 <Suspense fallback={null}>
                   <Blocks
-                    load={shapesFor(centro.lat, centro.lon, scale === 'todo' ? radius : 1150)}
+                    load={
+                      scale === 'todo'
+                        ? shapesFor(centro.lat, centro.lon, 320 / k, 210 / k)
+                        : shapesFor(centro.lat, centro.lon, 1150, 1150)
+                    }
                   />
                 </Suspense>
               ) : (
@@ -351,7 +380,7 @@ export function SimMap({
       {talked && <Conversation output={output} round={shown} onSelect={onSelect} />}
       <figcaption className="muted small">
         {scale === 'todo'
-          ? 'Manzanas reales del censo, todo a escala: cada punto está en la manzana del agente.'
+          ? `Manzanas reales del censo, todo a escala: cada punto está en la manzana del agente${outside ? `; ${outside} ${outside === 1 ? 'agente vive' : 'agentes viven'} más lejos y ${outside === 1 ? 'queda' : 'quedan'} en el borde` : ''}.`
           : 'Primer kilómetro a escala; más allá, los puntos se juntan en el borde.'}{' '}
         El color de cada anillo es la postura que más se repite en él. Los puntos con borde explican
         su postura: tócalos.
