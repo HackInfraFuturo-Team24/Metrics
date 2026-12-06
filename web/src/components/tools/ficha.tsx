@@ -70,6 +70,77 @@ function Norma({ titulo, filas }: { titulo: string; filas: Fila[] | null }) {
   )
 }
 
+type TramiteData = NonNullable<Extract<ToolOutput<'fichaDireccion'>, { error: null }>['tramite']>
+
+const date = (iso: string) => {
+  const [y, m, d] = iso.slice(0, 10).split('-')
+  return `${d}-${m}-${y}`
+}
+
+function Tramite({ tramite }: { tramite: TramiteData }) {
+  const { anteproyecto, permiso, recepcion } = tramite
+  return (
+    <>
+      <p className="sub small">Trámite municipal en esta dirección (a 40 m o menos)</p>
+      <div className="facts">
+        <div className="fact">
+          <span className="muted small">Anteproyecto</span>
+          <b>{anteproyecto ? date(anteproyecto.fecha) : 'No registrado'}</b>
+          {anteproyecto && (
+            <span className="muted small">
+              {anteproyecto.vigente ? 'Vigente' : 'Vencido'} · {anteproyecto.dias} días desde su
+              aprobación (OGUC 1.4.11), hasta el {date(anteproyecto.vence)}
+            </span>
+          )}
+        </div>
+        <div className="fact">
+          <span className="muted small">Permiso de edificación</span>
+          <b>{permiso ? date(permiso) : 'No registrado'}</b>
+        </div>
+        <div className="fact">
+          <span className="muted small">Recepción final</span>
+          <b>{recepcion ? date(recepcion) : 'No registrada'}</b>
+          {!recepcion && !tramite.comuna_publica_recepciones && (
+            <span className="muted small">Este municipio no publica recepciones en la fuente</span>
+          )}
+        </div>
+      </div>
+      <ul className="examples">
+        {tramite.actos.map((a, i) => (
+          // oxlint-disable-next-line react/no-array-index-key -- acts may repeat date and type
+          <li key={`${a.tipo_acto}-${a.fecha}-${i}`}>
+            <span className="small">
+              {a.url ? (
+                <a href={a.url} target="_blank" rel="noreferrer">
+                  {a.tipo_acto}
+                </a>
+              ) : (
+                a.tipo_acto
+              )}{' '}
+              {a.fecha ? date(a.fecha) : ''}
+              {a.numero ? ` · N° ${a.numero}` : ''}
+            </span>
+            <span className="muted small">
+              {[
+                a.direccion,
+                a.destino,
+                a.pisos ? `${a.pisos} pisos` : null,
+                a.unidades ? `${a.unidades} unidades` : null,
+                a.superficie_m2 ? `${number.format(Math.round(a.superficie_m2))} m²` : null,
+                a.titular,
+                `${a.distancia_m} m`,
+              ]
+                .filter(Boolean)
+                .join(' · ')}
+            </span>
+          </li>
+        ))}
+      </ul>
+      <p className="muted small">Fuente: {tramite.fuente}</p>
+    </>
+  )
+}
+
 export function FichaView({ output }: { output: ToolOutput<'fichaDireccion'> }) {
   if (output.error !== null) return <ErrorNotice raw={output.error} context="tool" />
   const { norma, capas, titulares } = output
@@ -92,6 +163,8 @@ export function FichaView({ output }: { output: ToolOutput<'fichaDireccion'> }) 
           </div>
         ))}
       </div>
+
+      {output.tramite && <Tramite tramite={output.tramite} />}
 
       {titulares.length > 0 && (
         <>

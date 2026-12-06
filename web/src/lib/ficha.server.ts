@@ -44,6 +44,11 @@ const ESTADO = ['estado', 'estado_rca', 'tipo_acto', 'resultado']
 const PER_TABLE = 5
 const MAX_TITULARES = 3
 const NEAR_ZONE_M = 40
+const SAME_LOT_M = 40
+// OGUC 1.4.11: an approved anteproyecto keeps its zoning rules for 180 days, or 1 year above 10,000 m² built.
+const ANTEPROYECTO_DAYS = 180
+const ANTEPROYECTO_LARGE_DAYS = 365
+const LARGE_M2 = 10_000
 
 const clip = (value: unknown, max = 160) => {
   if (value === null || value === undefined || value === '') return null
@@ -253,6 +258,87 @@ async function zoning(sql: Sql, lat: number, lon: number) {
   }
 }
 
+export type TramiteActo = {
+  tipo_acto: string
+  fecha: string | null
+  numero: string | null
+  direccion: string | null
+  destino: string | null
+  pisos: number | null
+  superficie_m2: number | null
+  unidades: number | null
+  titular: string | null
+  distancia_m: number
+  url: string | null
+}
+
+export type Tramite = {
+  actos: TramiteActo[]
+  anteproyecto: { fecha: string; vence: string; vigente: boolean; dias: number } | null
+  permiso: string | null
+  recepcion: string | null
+  comuna_publica_recepciones: boolean
+  fuente: string
+}
+
+async function tramite(sql: Sql, lat: number, lon: number): Promise<Tramite | null> {
+  const names = new Set((await listTables()).map((t) => `${t.schema}.${t.name}`))
+  if (!names.has('public.permisos_edificacion') || !names.has('public.direcciones')) return null
+  // A street-centre geocode puts every number of a long avenue on one point, so those rows are left out.
+  const point = sql`extensions.st_setsrid(extensions.st_point(${lon}, ${lat}), 4326)::extensions.geography`
+  const actos = await sql<(TramiteActo & { comuna: string | null })[]>`
+    select p.tipo_acto, p.fecha::text as fecha, p.numero, p.direccion_texto as direccion, p.destino,
+           p.pisos, p.superficie_m2::float8 as superficie_m2, p.unidades,
+           case when p.tipo_titular = 'persona natural' then null else p.titular_nombre end as titular,
+           round(extensions.st_distance(p.geom::extensions.geography, ${point}))::int as distancia_m,
+           p.fuente_url as url, p.comuna
+    from public.permisos_edificacion p
+    left join public.direcciones d on d.id = p.direccion_id
+    where p.geom is not null
+      and coalesce(d.geocodificador, '') <> 'osm-calle'
+      and extensions.st_dwithin(p.geom::extensions.geography, ${point}, ${SAME_LOT_M})
+    order by p.fecha desc nulls last limit 12`
+  if (!actos.length) return null
+  const latest = (tipo: string) => actos.find((a) => a.tipo_acto === tipo && a.fecha)?.fecha ?? null
+  const ante = actos.find((a) => a.tipo_acto === 'anteproyecto' && a.fecha)
+  let anteproyecto: Tramite['anteproyecto'] = null
+  if (ante?.fecha) {
+    const dias = (ante.superficie_m2 ?? 0) > LARGE_M2 ? ANTEPROYECTO_LARGE_DAYS : ANTEPROYECTO_DAYS
+    const vence = new Date(`${ante.fecha}T00:00:00Z`)
+    vence.setUTCDate(vence.getUTCDate() + dias)
+    anteproyecto = {
+      fecha: ante.fecha,
+      vence: vence.toISOString().slice(0, 10),
+      vigente: vence.getTime() >= Date.now(),
+      dias,
+    }
+  }
+  const comuna = actos[0].comuna
+  const [{ n }] = await sql<{ n: number }[]>`
+    select count(*)::int as n from public.permisos_edificacion
+    where comuna = ${comuna} and tipo_acto = 'recepción final'`
+  return {
+    actos: actos.map((a) => ({
+      tipo_acto: a.tipo_acto,
+      fecha: a.fecha,
+      numero: a.numero,
+      direccion: clip(a.direccion, 120),
+      destino: a.destino,
+      pisos: a.pisos,
+      superficie_m2: a.superficie_m2,
+      unidades: a.unidades,
+      titular: a.titular,
+      distancia_m: a.distancia_m,
+      url: a.url,
+    })),
+    anteproyecto,
+    permiso: latest('permiso de edificación'),
+    recepcion: latest('recepción final'),
+    comuna_publica_recepciones: n > 0,
+    fuente: 'Transparencia activa de la Dirección de Obras municipal',
+  }
+}
+
 // geocodificar_osm and comunas_ref come from migration 018, which only the local database has.
 async function locate(sql: Sql, direccion: string | undefined, comuna: string | undefined) {
   if (!direccion || !comuna) return null
@@ -271,7 +357,7 @@ async function locate(sql: Sql, direccion: string | undefined, comuna: string | 
 export const fichaTools = {
   fichaDireccion: tool({
     description:
-      'Ficha de una dirección o punto: qué hay registrado ahí y alrededor (permisos y recepciones municipales, expedientes del SEIA con su estado, fiscalización y sanciones de la SMA, causas del Tribunal Ambiental, conflictos documentados), la norma que rige el terreno (plan regulador comunal si está cargado, PRMS y zonas de riesgo) y, por cada empresa titular que aparece, cuántos registros tiene en toda la base: N proyectos, N procesos de sanción, N causas. Solo cuenta registros públicos con su fuente; no califica a nadie. Úsala cuando pregunten por un terreno, un edificio en construcción, una dirección o una inmobiliaria. Pasa direccion y comuna tal como las dijo el usuario (se ubica con las direcciones de OpenStreetMap cargadas en la base), o lat y lon si ya los tienes; con titular, agrega la ficha de esa empresa aunque no esté cerca.',
+      'Ficha de una dirección o punto: qué hay registrado ahí y alrededor (permisos y recepciones municipales, expedientes del SEIA con su estado, fiscalización y sanciones de la SMA, causas del Tribunal Ambiental, conflictos documentados), la norma que rige el terreno (plan regulador comunal si está cargado, PRMS y zonas de riesgo) el trámite municipal en esa misma dirección (anteproyecto con su vigencia según OGUC 1.4.11, permiso de edificación y recepción final, donde el municipio lo publica) y, por cada empresa titular que aparece, cuántos registros tiene en toda la base: N proyectos, N procesos de sanción, N causas. Solo cuenta registros públicos con su fuente; no califica a nadie. Úsala cuando pregunten por un terreno, un edificio en construcción, una dirección o una inmobiliaria. Pasa direccion y comuna tal como las dijo el usuario (se ubica con las direcciones de OpenStreetMap cargadas en la base), o lat y lon si ya los tienes; con titular, agrega la ficha de esa empresa aunque no esté cerca.',
     inputSchema: z.object({
       direccion: z.string().optional().describe('Calle y número, ej. «Av. Irarrázaval 5631»'),
       comuna: z.string().optional().describe('Comuna de la dirección, ej. «Ñuñoa»'),
@@ -342,6 +428,7 @@ export const fichaTools = {
               : 'Coordenadas entregadas al llamar la herramienta',
             radio_m,
             norma: await zoning(sql, lat, lon),
+            tramite: await tramite(sql, lat, lon),
             capas,
             titulares,
             tablas_revisadas: tables.map((t) => t.name),
