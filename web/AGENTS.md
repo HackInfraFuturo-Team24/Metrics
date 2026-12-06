@@ -9,7 +9,7 @@ Chat con UI generativa sobre los datos de Supabase. Lee primero el `AGENTS.md` d
 - UI SDK (`@ui-sdk/react`, componentes headless). Un import por componente, por ejemplo `@ui-sdk/react/button`. Sin Tailwind: los estilos están en `src/styles.css`, con los tokens `--ui-*`.
 - postgres.js sobre Hyperdrive (`env.HYPERDRIVE` de `cloudflare:workers`). En local la conexión sale de las `PG*` del `.env` de la raíz, que `vite.config.ts` carga en `process.env`.
 - Cloudflare Workers (`wrangler.jsonc`, `https://metrics.alex-pincheira06.workers.dev`). Los secrets del Worker están en `secrets.required`; en local se leen del `.env` de la raíz.
-- Login con Better Auth y GitHub, sin base: la sesión va en una cookie cifrada. Solo entran miembros activos de la org `HackInfraFuturo-Team24`, revisado en cada login (`src/lib/auth.server.ts`). El middleware de `src/start.ts` protege todo menos `/login` y `/api/auth/*`.
+- Login con Better Auth y GitHub, sin base: la sesión va en una cookie cifrada. Solo entran miembros activos de la org `HackInfraFuturo-Team24`, revisado en cada login (`src/lib/auth.server.ts`). El middleware de `src/start.ts` protege todo menos `/login` y `/api/auth/*`. Con `pnpm dev` en `localhost` no pide login (`import.meta.env.DEV` es `false` en el build, así que el Worker siempre lo pide).
 - pnpm. Formato con oxfmt, lint con oxlint, reglas propias con ast-grep.
 
 ## Comandos
@@ -46,3 +46,5 @@ Para agregar una tool: defínela en `tools.server.ts`, agrega su `case` en `mess
 - `pnpm` bloquea los postinstall que no están en `onlyBuiltDependencies`. Si agregas una herramienta con binario, agrégala ahí y en `pnpm-workspace.yaml`.
 - oxfmt también formatea Markdown, y una comilla invertida escapada dentro de código en línea rompe el formato del resto de la línea. En los `.md`, no escribas templates de JS dentro de código en línea: descríbelos con palabras.
 - La búsqueda de preguntas compara palabras, no sentidos. La ENUSC pregunta «¿qué tan seguro/a se siente…?», no por «inseguridad». Las sugerencias usan las palabras que trae la encuesta.
+- `anthropic.tools.webSearch_20260318` falla con Haiku 5.5 (`invalid_tool_input` en cada búsqueda). Usa `webSearch_20250305` y `webFetch_20250910` hasta probar la versión nueva con un script.
+- Con `fetch_types: false`, postgres.js vuelve a codificar un `JSON.stringify(x)` que lleva `::jsonb`, y la base recibe un string. Pasa el valor con `sql.json(x)`.

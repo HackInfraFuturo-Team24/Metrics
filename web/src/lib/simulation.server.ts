@@ -1,5 +1,15 @@
 import { subqChoice } from './agents.server'
+import {
+  type Answer,
+  type Calibration,
+  calibrate,
+  matchValues,
+  type Target as CrossTarget,
+  tier,
+  type Valor,
+} from './crossing.server'
 import { readOnly } from './db.server'
+import { explain, type Reasoning } from './reasons.server'
 
 export const STANCES = [
   'Apoya mucho',
@@ -9,10 +19,20 @@ export const STANCES = [
   'Rechaza mucho',
 ] as const
 
+type GroupId = 'frente' | 'barrio' | 'comuna' | 'contraste'
+
 type Agent = {
   id: number
+  grupo: GroupId
   perfil: string
+  opiniones: string
+  ubicacion: string
   corto: string
+  demo: CrossTarget
+  x: number | null
+  y: number | null
+  valores: Answer[]
+  razonamiento: Reasoning | null
   vecinos: number[]
   historia: string[]
 }
@@ -34,14 +54,17 @@ function barabasiAlbert(n: number, m: number) {
   return links
 }
 
-// Taking SubQ's top choice collapses every agent onto the mode; drawing from its probabilities keeps the spread.
-function draw(probabilities: Record<string, number>) {
-  let roll = Math.random()
-  for (const stance of STANCES) {
+// Taking SubQ's top choice collapses every agent onto the mode, so each agent draws from its probabilities.
+// The agent keeps one quantile for every round: a new stance then means its probabilities moved, not a fresh roll.
+function draw(probabilities: Record<string, number>, quantile: number, options: readonly string[]) {
+  let roll = quantile
+  for (const stance of options) {
     roll -= probabilities[stance] ?? 0
     if (roll <= 0) return stance
   }
-  return null
+  return options.reduce((best, o) =>
+    (probabilities[o] ?? 0) > (probabilities[best] ?? 0) ? o : best,
+  )
 }
 
 function sample<T>(items: T[], k: number): T[] {
@@ -53,27 +76,41 @@ function sample<T>(items: T[], k: number): T[] {
   return pool.slice(0, k)
 }
 
+const ACCENTED = 'áéíóúüñÁÉÍÓÚÜÑ'
+const PLAIN = 'aeiouunAEIOUUN'
+
+const norm = (text: string) => text.normalize('NFD').replace(/\p{M}/gu, '').toLowerCase().trim()
+
+async function casenComunas() {
+  return readOnly(async (sql) => {
+    const rows = await sql<{ comuna: string }[]>`
+      select distinct comuna from public.casen_personas where comuna is not null order by comuna`
+    return rows.map((r) => r.comuna)
+  })
+}
+
+type CasenRow = {
+  i: number
+  sexo: string | null
+  edad: number | null
+  nivel_educacional: string | null
+  actividad: string | null
+  decil_autonomo: number | null
+  pobreza: string | null
+  area: string | null
+  opiniones: Record<string, string> | null
+}
+
 async function panel(comuna: string, size: number) {
   return readOnly(
-    (sql) => sql<
-      {
-        sexo: string | null
-        edad: number | null
-        nivel_educacional: string | null
-        actividad: string | null
-        decil_autonomo: number | null
-        pobreza: string | null
-        area: string | null
-        opiniones: Record<string, string> | null
-      }[]
-    >`
+    (sql) => sql<CasenRow[]>`
       with elegidos as (
         select p.* from public.casen_personas p
-        where p.comuna ilike ${comuna} and p.ponderador > 0
+        where p.comuna = ${comuna} and p.ponderador > 0
         order by -ln(random()) / p.ponderador
         limit ${size}
       )
-      select e.sexo, e.edad, e.nivel_educacional, e.actividad, e.decil_autonomo, e.pobreza, e.area,
+      select 0 as i, e.sexo, e.edad, e.nivel_educacional, e.actividad, e.decil_autonomo, e.pobreza, e.area,
              (select jsonb_object_agg(left(v.pregunta, 80), coalesce(v.etiquetas ->> (r.value #>> '{}'), r.value #>> '{}'))
               from jsonb_each(e.respuestas) r
               join public.casen_variables v on v.variable = r.key and v.anio = e.anio) as opiniones
@@ -81,63 +118,638 @@ async function panel(comuna: string, size: number) {
   )
 }
 
-export async function simulateProject(input: {
+type Target = {
+  i: number
+  comuna: string
+  emin: number
+  emax: number
+  nivel: string | null
+  k: number
+}
+
+async function matchCasen(targets: Target[]) {
+  return readOnly(
+    (sql) => sql<CasenRow[]>`
+      select t.i, e.sexo, e.edad, e.nivel_educacional, e.actividad, e.decil_autonomo, e.pobreza, e.area,
+             (select jsonb_object_agg(left(v.pregunta, 80), coalesce(v.etiquetas ->> (r.value #>> '{}'), r.value #>> '{}'))
+              from jsonb_each(e.respuestas) r
+              join public.casen_variables v on v.variable = r.key and v.anio = e.anio) as opiniones
+      from jsonb_to_recordset(${sql.json(targets)})
+           as t(i int, comuna text, emin int, emax int, nivel text, k int)
+      cross join lateral (
+        select p.* from public.casen_personas p
+        where p.comuna = t.comuna and p.edad between t.emin and t.emax and p.ponderador > 0
+          and (t.nivel is null or t.nivel = case
+                 when p.nivel_educacional like 'Superior%' then 'superior'
+                 when p.nivel_educacional like 'Media%' then 'media'
+                 else 'basica' end)
+        order by -ln(random()) / p.ponderador
+        limit t.k
+      ) e`,
+  )
+}
+
+type Block = {
+  comuna: string
+  d: number
+  x: number
+  y: number
+  n_per: number
+  adultos: number
+  edad: [number, number, number, number]
+  nivel: [number, number, number]
+  vivienda: [number, number]
+  tenencia: [number, number, number]
+  transporte: [number, number, number, number]
+  escolaridad: number
+  n_hog: number
+}
+
+const n = (v: string | number | null | undefined) => Number(v ?? 0) || 0
+
+async function blocks(lat: number, lon: number, contraste: string | null) {
+  const rows = await readOnly(
+    (sql) => sql<Record<string, string | number | null>[]>`
+      with p as (
+        select extensions.st_setsrid(extensions.st_makepoint(${lon}, ${lat}), 4326)::extensions.geography as g
+      ),
+      aqui as (
+        select m.comuna from public.censo_manzanas m, p
+        order by m.geom operator(extensions.<->) p.g::extensions.geometry limit 1
+      )
+      select m.comuna, m.lat::float8 as lat, m.lon::float8 as lon,
+             round(extensions.st_distance(m.geom::extensions.geography, p.g))::int as d,
+             (m.comuna = (select comuna from aqui)) as aqui,
+             m.n_per::int, m.n_hog::int, coalesce(m.prom_escolaridad18, 0)::float8 as escolaridad,
+             m.n_edad_0_5::int as e0, m.n_edad_6_13::int as e1, m.n_edad_14_17::int as e2,
+             m.n_edad_18_24::int as a1, m.n_edad_25_44::int as a2, m.n_edad_45_59::int as a3, m.n_edad_60_mas::int as a4,
+             (coalesce(m.n_cine_nunca_curso_primera_infancia, 0) + coalesce(m.n_cine_primaria, 0) + coalesce(m.n_cine_especial_diferencial, 0))::int as basica,
+             m.n_cine_secundaria::int as media, m.n_cine_terciaria_maestria_doctorado::int as superior,
+             m.n_tipo_viv_casa::int as casa, m.n_tipo_viv_depto::int as depto,
+             (coalesce(m.n_tenencia_propia_pagada, 0) + coalesce(m.n_tenencia_propia_pagandose, 0))::int as propia,
+             (coalesce(m.n_tenencia_arrendada_contrato, 0) + coalesce(m.n_tenencia_arrendada_sin_contrato, 0))::int as arrienda,
+             m.n_transporte_auto::int as auto, m.n_transporte_publico::int as publico,
+             m.n_transporte_camina::int as camina, m.n_transporte_bicicleta::int as bici
+      from public.censo_manzanas m, p
+      where m.n_per > 0
+        and ((extensions.st_dwithin(m.geom, p.g::extensions.geometry, 0.012)
+              and extensions.st_dwithin(m.geom::extensions.geography, p.g, 1000))
+             or m.comuna = (select comuna from aqui)
+             or (${contraste}::text is not null
+                 and lower(translate(m.comuna, ${ACCENTED}, ${PLAIN})) = lower(translate(${contraste ?? ''}, ${ACCENTED}, ${PLAIN}))))`,
+  )
+  const kx = 111_320 * Math.cos((lat * Math.PI) / 180)
+  return rows.map((r) => {
+    const hog = n(r.n_hog)
+    const block: Block & { aqui: boolean } = {
+      comuna: String(r.comuna),
+      aqui: Boolean(r.aqui),
+      d: n(r.d),
+      x: (n(r.lon) - lon) * kx,
+      y: (n(r.lat) - lat) * 110_540,
+      n_per: n(r.n_per),
+      adultos: Math.max(n(r.n_per) - n(r.e0) - n(r.e1) - n(r.e2), 0),
+      edad: [n(r.a1), n(r.a2), n(r.a3), n(r.a4)],
+      nivel: [n(r.basica), n(r.media), n(r.superior)],
+      vivienda: [n(r.casa), n(r.depto)],
+      tenencia: [n(r.propia), n(r.arrienda), Math.max(hog - n(r.propia) - n(r.arrienda), 0)],
+      transporte: [n(r.auto), n(r.publico), n(r.camina), n(r.bici)],
+      escolaridad: n(r.escolaridad),
+      n_hog: hog,
+    }
+    return block
+  })
+}
+
+function pick(weights: number[]) {
+  const total = weights.reduce((a, b) => a + b, 0)
+  if (total <= 0) return -1
+  let roll = Math.random() * total
+  for (let i = 0; i < weights.length; i++) {
+    roll -= weights[i]
+    if (roll <= 0) return i
+  }
+  return weights.length - 1
+}
+
+const AGE_BANDS = [
+  [18, 24],
+  [25, 44],
+  [45, 59],
+  [60, 110],
+] as const
+const LEVELS = ['basica', 'media', 'superior'] as const
+const TRANSPORT = ['en auto', 'en transporte público', 'a pie', 'en bicicleta'] as const
+
+const share = (part: number, whole: number) => (whole ? part / whole : null)
+
+function summarize(group: Block[]) {
+  const sum = (f: (b: Block) => number) => group.reduce((a, b) => a + f(b), 0)
+  const people = sum((b) => b.n_per)
+  return {
+    personas: people,
+    manzanas: group.length,
+    depto: share(
+      sum((b) => b.vivienda[1]),
+      sum((b) => b.vivienda[0] + b.vivienda[1]),
+    ),
+    arrienda: share(
+      sum((b) => b.tenencia[1]),
+      sum((b) => b.n_hog),
+    ),
+    auto: share(
+      sum((b) => b.transporte[0]),
+      sum((b) => b.transporte.reduce((a, c) => a + c, 0)),
+    ),
+    escolaridad: people ? sum((b) => b.escolaridad * b.n_per) / people : null,
+  }
+}
+
+const distance = (m: number) =>
+  m < 1000 ? `${Math.round(m / 10) * 10} m` : `${(m / 1000).toFixed(1).replace('.', ',')} km`
+
+function describeRow(row: CasenRow) {
+  const datos = [
+    row.sexo,
+    row.edad ? `${row.edad} años` : null,
+    row.nivel_educacional,
+    row.actividad,
+    row.decil_autonomo ? `decil de ingreso ${row.decil_autonomo}` : null,
+    row.pobreza,
+    row.area,
+  ].filter(Boolean)
+  const opiniones = Object.entries(row.opiniones ?? {})
+    .slice(0, 10)
+    .map(([pregunta, respuesta]) => `${pregunta} → ${respuesta}`)
+  return {
+    perfil: `${datos.join(', ')}.`,
+    opiniones: opiniones.length ? ` Respondió en la CASEN: ${opiniones.join('; ')}.` : '',
+    corto: [row.sexo, row.edad ? `${row.edad} años` : null].filter(Boolean).join(', '),
+  }
+}
+
+async function blockShapes(lat: number, lon: number) {
+  const rows = await readOnly(
+    (sql) => sql<{ d: string }[]>`
+      with c as (
+        select extensions.st_setsrid(extensions.st_makepoint(${lon}, ${lat}), 4326) as g
+      ),
+      u as (select extensions.st_transform(c.g, 32719) as p, c.g from c)
+      select extensions.st_assvg(
+               extensions.st_translate(
+                 extensions.st_simplifypreservetopology(extensions.st_transform(m.geom, 32719), 4),
+                 -extensions.st_x(u.p), -extensions.st_y(u.p)),
+               0, 0) as d
+      from public.censo_manzanas m, u
+      where extensions.st_dwithin(m.geom, u.g, 0.014)
+        and extensions.st_dwithin(m.geom::extensions.geography, u.g::extensions.geography, 1150)`,
+  )
+  return rows.map((r) => r.d).filter(Boolean)
+}
+
+const SHARES: Record<GroupId, number> = { frente: 0.35, barrio: 0.3, comuna: 0.2, contraste: 0.15 }
+
+async function spatialPanel(
+  lat: number,
+  lon: number,
+  contraste: string | null,
+  size: number,
+  comunas: string[],
+) {
+  const all = await blocks(lat, lon, contraste)
+  const here = all.find((b) => b.aqui)
+  if (!here) return { error: 'No hay manzanas del censo cerca de ese punto.' as const }
+  const casenName = (censo: string) => comunas.find((c) => norm(c) === norm(censo)) ?? null
+  const comuna = casenName(here.comuna) ?? here.comuna
+  const contrastName = contraste ? casenName(contraste) : null
+  const sets: Record<GroupId, Block[]> = {
+    frente: all.filter((b) => b.d < 300),
+    barrio: all.filter((b) => b.d >= 300 && b.d < 1000),
+    comuna: all.filter((b) => b.d >= 1000 && b.aqui),
+    contraste: contrastName
+      ? all.filter((b) => norm(b.comuna) === norm(contrastName) && !b.aqui)
+      : [],
+  }
+  const ids = (Object.keys(sets) as GroupId[]).filter((g) => sets[g].some((b) => b.adultos > 0))
+  const shareTotal = ids.reduce((a, g) => a + SHARES[g], 0)
+  const names: Record<GroupId, string> = {
+    frente: 'Al frente · 0–300 m',
+    barrio: 'El barrio · 300 m–1 km',
+    comuna: `Resto de ${comuna}`,
+    contraste: contrastName ?? '',
+  }
+
+  type Draft = {
+    grupo: GroupId
+    block: Block
+    comuna: string
+    band: number
+    level: number
+    vivienda: number
+    tenencia: number
+    transporte: number
+  }
+  const drafts: Draft[] = []
+  for (const g of ids) {
+    const set = sets[g]
+    const k = Math.max(3, Math.round((size * SHARES[g]) / shareTotal))
+    const weights = set.map((b) => b.adultos)
+    for (let j = 0; j < k; j++) {
+      const block = set[pick(weights)]
+      const drawn = pick(block.edad)
+      const band = drawn < 0 ? 1 : drawn
+      drafts.push({
+        grupo: g,
+        block,
+        comuna: casenName(block.comuna) ?? comuna,
+        band,
+        level: pick(block.nivel),
+        vivienda: pick(block.vivienda),
+        tenencia: pick(block.tenencia),
+        transporte: pick(block.transporte),
+      })
+    }
+  }
+
+  const key = (d: Draft, withLevel: boolean) =>
+    `${d.comuna}|${d.band}|${withLevel && d.level >= 0 ? LEVELS[d.level] : ''}`
+  const fill = async (pending: Draft[], withLevel: boolean) => {
+    const groups = new Map<string, Draft[]>()
+    for (const d of pending)
+      groups.set(key(d, withLevel), [...(groups.get(key(d, withLevel)) ?? []), d])
+    const targets: Target[] = [...groups.values()].map((list, i) => ({
+      i,
+      comuna: list[0].comuna,
+      emin: AGE_BANDS[list[0].band][0],
+      emax: AGE_BANDS[list[0].band][1],
+      nivel: withLevel && list[0].level >= 0 ? LEVELS[list[0].level] : null,
+      k: list.length,
+    }))
+    const rows = targets.length ? await matchCasen(targets) : []
+    const lists = [...groups.values()]
+    const matched: [Draft, CasenRow][] = []
+    const left: Draft[] = []
+    lists.forEach((list, i) => {
+      const found = rows.filter((r) => r.i === i)
+      list.forEach((d, j) => (found[j] ? matched.push([d, found[j]]) : left.push(d)))
+    })
+    return { matched, left }
+  }
+  const first = await fill(drafts, true)
+  const second = await fill(first.left, false)
+  const pairs = [...first.matched, ...second.matched]
+
+  const people = pairs.map(([d, row]) => {
+    const described = describeRow(row)
+    const depto = d.vivienda === 1
+    const tenure =
+      d.tenencia === 0
+        ? depto
+          ? ' propio'
+          : ' propia'
+        : d.tenencia === 1
+          ? depto
+            ? ' arrendado'
+            : ' arrendada'
+          : ''
+    const home = d.vivienda < 0 ? '' : `Vive en ${depto ? 'un departamento' : 'una casa'}${tenure}`
+    const where =
+      d.grupo === 'contraste'
+        ? `Vive en ${d.comuna}, a ${distance(d.block.d)} del proyecto; no es su barrio.`
+        : `${home ? `${home} ` : 'Vive '}a ${distance(d.block.d)} del proyecto, en ${d.comuna}.`
+    const moves =
+      d.transporte >= 0
+        ? ` Para ir al trabajo o estudio se mueve sobre todo ${TRANSPORT[d.transporte]}.`
+        : ''
+    return {
+      grupo: d.grupo,
+      ...described,
+      demo: {
+        comuna: d.comuna,
+        sexo: row.sexo,
+        edad: row.edad,
+        nivel: tier(row.nivel_educacional),
+      },
+      ubicacion: `${where}${moves}`,
+      x: d.grupo === 'contraste' ? null : d.block.x,
+      y: d.grupo === 'contraste' ? null : d.block.y,
+    }
+  })
+  const labels = new Map<string, { x: number; y: number; n: number }>()
+  for (const b of all.filter((block) => block.d < 1000)) {
+    const l = labels.get(b.comuna) ?? { x: 0, y: 0, n: 0 }
+    labels.set(b.comuna, { x: l.x + b.x, y: l.y + b.y, n: l.n + 1 })
+  }
+  return {
+    error: null,
+    comuna,
+    people,
+    groups: ids.map((g) => ({ id: g, nombre: names[g], censo: summarize(sets[g]) })),
+    mapa: {
+      manzanas: await blockShapes(lat, lon),
+      etiquetas: [...labels].map(([texto, l]) => ({
+        texto: casenName(texto) ?? texto,
+        x: Math.round(l.x / l.n),
+        y: Math.round(l.y / l.n),
+      })),
+    },
+  }
+}
+
+type Step = { postura: string; rechazo: number | null; escucho: string | null }
+
+const rejectionOf = (probabilities: Record<string, number>) =>
+  (probabilities['Rechaza'] ?? 0) + (probabilities['Rechaza mucho'] ?? 0)
+
+const side = (stance: string | null | undefined) =>
+  !stance
+    ? null
+    : stance.startsWith('Rechaza')
+      ? 'rechaza'
+      : stance.startsWith('Apoya')
+        ? 'apoya'
+        : stance === 'Le da lo mismo'
+          ? 'neutral'
+          : stance
+
+function heardSummary(stances: string[], options: readonly string[]) {
+  if (!stances.length) return null
+  if (options !== STANCES)
+    return options
+      .map((o) => [stances.filter((s) => s === o).length, o] as const)
+      .filter(([total]) => total > 0)
+      .map(([total, o]) => `${total} «${o}»`)
+      .join(', ')
+  const count = (test: (s: string) => boolean) => stances.filter(test).length
+  const parts = [
+    [count((s) => s.startsWith('Rechaza')), 'rechaza', 'rechazan'],
+    [count((s) => s.startsWith('Apoya')), 'apoya', 'apoyan'],
+    [count((s) => s === 'Le da lo mismo'), 'le da lo mismo', 'les da lo mismo'],
+  ] as const
+  return parts
+    .filter(([total]) => total > 0)
+    .map(([total, one, many]) => `${total} ${total === 1 ? one : many}`)
+    .join(', ')
+}
+
+async function precedents(lat: number | undefined, lon: number | undefined) {
+  return readOnly(
+    (sql) => sql<
+      {
+        caso: string
+        comuna: string | null
+        anio: number | null
+        tipo_proyecto: string | null
+        que_afecta: string | null
+        pct_rechazo: number | null
+        argumentos_contra: string[] | null
+        km: number | null
+      }[]
+    >`
+      select caso, comuna, anio, tipo_proyecto, que_afecta, pct_rechazo::float8 as pct_rechazo,
+             argumentos_contra,
+             ${
+               lat === undefined || lon === undefined
+                 ? sql`null::float8`
+                 : sql`round((extensions.st_distance(geom::extensions.geography,
+                     extensions.st_setsrid(extensions.st_makepoint(${lon}, ${lat}), 4326)::extensions.geography) / 1000)::numeric, 1)::float8`
+             } as km
+      from public.casos_conflicto_urbano
+      where pct_rechazo is not null
+      order by km nulls last, anio desc nulls last
+      limit 5`,
+  )
+}
+
+export async function* simulateProject(input: {
   proyecto: string
   comuna: string
   contexto: string
   agentes: number
   rondas: number
   vecinos: number
+  lat?: number
+  lon?: number
+  contraste?: string
+  pregunta?: string
+  opciones?: string[]
+  valores?: Valor[]
+  explicar?: number
+  calibrar?: boolean
 }) {
-  const rows = await panel(input.comuna, input.agentes)
-  if (!rows.length) return { error: `No hay personas de la CASEN en ${input.comuna}.` }
-  const network = barabasiAlbert(rows.length, 2)
-  const agents: Agent[] = rows.map((row, id) => {
-    const datos = [
-      row.sexo,
-      row.edad ? `${row.edad} años` : null,
-      row.nivel_educacional,
-      row.actividad,
-      row.decil_autonomo ? `decil de ingreso ${row.decil_autonomo}` : null,
-      row.pobreza,
-      row.area,
-    ].filter(Boolean)
-    const opiniones = Object.entries(row.opiniones ?? {})
-      .slice(0, 10)
-      .map(([pregunta, respuesta]) => `${pregunta} → ${respuesta}`)
-    return {
-      id,
-      perfil: `${datos.join(', ')}.${opiniones.length ? ` Respondió en la CASEN: ${opiniones.join('; ')}.` : ''}`,
-      corto: [row.sexo, row.edad ? `${row.edad} años` : null].filter(Boolean).join(', '),
-      vecinos: network[id],
-      historia: [],
+  const options: readonly string[] =
+    input.opciones && input.opciones.length >= 2 ? input.opciones : STANCES
+  const comunas = await casenComunas()
+  const spatial = input.lat !== undefined && input.lon !== undefined
+  let comuna = comunas.find((c) => norm(c) === norm(input.comuna)) ?? null
+  if (!spatial && !comuna) {
+    yield {
+      error: `«${input.comuna}» no está entre las comunas con personas de la CASEN 2024. Disponibles: ${comunas.join(', ')}.`,
     }
-  })
+    return
+  }
+  const valores = (input.valores ?? []).slice(0, 8)
+  const calibration =
+    input.calibrar !== false && valores.length
+      ? (async () => {
+          const results: (Calibration | null)[] = []
+          for (const v of valores.slice(0, 4))
+            results.push(await calibrate(v, valores).catch(() => null))
+          return results
+        })()
+      : null
 
-  const question = `¿Apoya o rechaza este proyecto en su comuna? Proyecto: ${input.proyecto}`
+  type Person = Omit<Agent, 'id' | 'vecinos' | 'historia' | 'valores' | 'razonamiento'>
+  let people: Person[]
+  let groups: { id: GroupId; nombre: string; censo: ReturnType<typeof summarize> | null }[]
+  let mapa: { manzanas: string[]; etiquetas: { texto: string; x: number; y: number }[] } | null =
+    null
+  if (spatial) {
+    const result = await spatialPanel(
+      input.lat!,
+      input.lon!,
+      input.contraste ?? null,
+      input.agentes,
+      comunas,
+    )
+    if (result.error !== null) {
+      yield { error: result.error }
+      return
+    }
+    comuna = result.comuna
+    people = result.people
+    groups = result.groups
+    mapa = result.mapa
+  } else {
+    const rows = await panel(comuna!, input.agentes)
+    people = rows.map((row) => ({
+      ...describeRow(row),
+      grupo: 'comuna' as const,
+      demo: { comuna, sexo: row.sexo, edad: row.edad, nivel: tier(row.nivel_educacional) },
+      ubicacion: `Vive en ${comuna}.`,
+      x: null,
+      y: null,
+    }))
+    groups = [{ id: 'comuna', nombre: comuna!, censo: null }]
+  }
+  if (!people.length) {
+    yield { error: 'No hay personas de la CASEN para armar el panel.' }
+    return
+  }
+
+  let crossError: string | null = null
+  const matched = valores.length
+    ? await matchValues(
+        valores,
+        people.map((p) => p.demo),
+      ).catch((error: unknown) => {
+        crossError = String(error).slice(0, 200)
+        return people.map(() => [] as Answer[])
+      })
+    : people.map(() => [] as Answer[])
+  const agents: Agent[] = people.map((person, id) => ({
+    ...person,
+    id,
+    valores: matched[id],
+    razonamiento: null,
+    vecinos: [],
+    historia: [],
+  }))
+  for (const group of groups) {
+    const members = agents.filter((a) => a.grupo === group.id)
+    const network = barabasiAlbert(members.length, Math.min(2, members.length - 1))
+    members.forEach((agent, i) => (agent.vecinos = network[i].map((j) => members[j].id)))
+  }
+  const quantiles = agents.map(() => Math.random())
+  const steps: Step[][] = agents.map(() => [])
+  const explained = groups.flatMap((g) =>
+    sample(
+      agents.filter((a) => a.grupo === g.id),
+      input.explicar ?? 8,
+    ).map((a) => a.id),
+  )
+  const referencias = await precedents(input.lat, input.lon)
+
+  const question = input.pregunta ?? `¿Apoya o rechaza este proyecto? Proyecto: ${input.proyecto}`
+  const profileOf = (agent: Agent) =>
+    agent.valores.length
+      ? `${agent.perfil} Respuestas reales de una persona parecida en encuestas: ${agent.valores
+          .map((v) => `${v.encuesta}, «${v.pregunta}» → ${v.respuesta}`)
+          .join('; ')}.`
+      : `${agent.perfil}${agent.opiniones}`
   const base = (agent: Agent) =>
-    `Vecina o vecino de ${input.comuna}, Santiago de Chile. Perfil: ${agent.perfil} Contexto del proyecto, con datos reales: ${input.contexto}`
-
-  const distribution = (round: number) =>
+    `Persona de Santiago de Chile. ${agent.ubicacion} Perfil: ${profileOf(agent)} Proyecto: ${input.proyecto}. Contexto del proyecto, con datos reales: ${input.contexto}`
+  const distribution = (members: Agent[], round: number) =>
     Object.fromEntries(
-      STANCES.map((s) => [s, agents.filter((a) => a.historia[round] === s).length / agents.length]),
-    ) as Record<(typeof STANCES)[number], number>
+      options.map((s) => [
+        s,
+        members.filter((a) => a.historia[round] === s).length / (members.length || 1),
+      ]),
+    ) as Record<string, number>
+  const roundsOf = (members: Agent[], done: number) =>
+    Array.from({ length: done + 1 }, (_, ronda) => ({
+      ronda,
+      distribucion: distribution(members, ronda),
+    }))
 
   let failures = 0
-  const rounds = []
+  let explicando = false
+  let calibracion: (Calibration | null)[] | null = null
+  calibration?.then((c) => (calibracion = c))
+  const groupName = (id: GroupId) => groups.find((g) => g.id === id)?.nombre ?? id
+  const snapshot = (done: number) => {
+    const changed = (members: Agent[]) =>
+      done < 1 ? 0 : members.filter((a) => a.historia[0] !== a.historia[done]).length
+    const withReasons = agents.filter((a) => a.razonamiento)
+    return {
+      error: null,
+      fase:
+        done < 0
+          ? ('panel' as const)
+          : done < input.rondas
+            ? ('rondas' as const)
+            : ('lista' as const),
+      ronda: done,
+      rondasTotal: input.rondas,
+      proyecto: input.proyecto,
+      pregunta: question,
+      opciones: [...options],
+      comuna,
+      contraste: input.contraste ?? null,
+      espacial: spatial,
+      contexto: input.contexto,
+      agentes: agents.length,
+      rondas: roundsOf(agents, done),
+      grupos: groups.map((g) => {
+        const members = agents.filter((a) => a.grupo === g.id)
+        return {
+          ...g,
+          agentes: members.length,
+          rondas: roundsOf(members, done),
+          cambiaron: changed(members),
+        }
+      }),
+      mapa,
+      puntos: agents
+        .filter((a) => a.x !== null && a.y !== null)
+        .map((a) => ({
+          id: a.id,
+          x: Math.round(a.x!),
+          y: Math.round(a.y!),
+          postura: a.historia[done] ?? null,
+          explicado: a.razonamiento !== null,
+        })),
+      cambiaron: changed(agents),
+      fallas: failures,
+      valores,
+      agentes_con_valores: agents.filter((a) => a.valores.length > 0).length,
+      error_cruce: crossError as string | null,
+      explicando,
+      calibracion: calibration
+        ? (calibracion?.filter((c): c is Calibration => c !== null) ?? null)
+        : [],
+      coherencia: withReasons.length
+        ? withReasons.filter((a) => side(a.razonamiento!.postura) === side(a.historia[0])).length /
+          withReasons.length
+        : null,
+      explicados: explained
+        .filter((id) => agents[id].razonamiento)
+        .map((id) => ({
+          id,
+          grupo: groupName(agents[id].grupo),
+          perfil: agents[id].corto,
+          ubicacion: agents[id].ubicacion,
+          valores: agents[id].valores,
+          razonamiento: agents[id].razonamiento!,
+          pasos: steps[id],
+        })),
+      referencias,
+    }
+  }
+
+  yield snapshot(-1)
   for (let round = 0; round <= input.rondas; round++) {
+    const heard: string[][] = agents.map(() => [])
     const answers = await Promise.all(
       agents.map((agent) => {
         let state = base(agent)
         if (round > 0) {
-          const heard = sample(agent.vecinos, input.vecinos)
-            .map(
-              (n) => `una persona (${agents[n].corto}) dice que «${agents[n].historia[round - 1]}»`,
-            )
+          state += ` Antes opinabas «${agent.historia[round - 1]}».`
+          const others = sample(agent.vecinos, input.vecinos)
+          heard[agent.id] = others.map((j) => agents[j].historia[round - 1])
+          const told = others
+            .map((j) => {
+              const reasoning = agents[j].razonamiento
+              const why =
+                reasoning && side(reasoning.postura) === side(agents[j].historia[round - 1])
+                  ? reasoning.razones[0]
+                  : null
+              return `una persona (${agents[j].corto}) dice «${agents[j].historia[round - 1]}»${why ? ` porque «${why}»` : ''}`
+            })
             .join('; ')
-          state += ` Antes opinabas «${agent.historia[round - 1]}». Conversando en el barrio, escuchaste que ${heard}.`
+          if (told) state += ` Conversando con gente de tu entorno, escuchaste que ${told}.`
         }
-        return subqChoice(state, question, [...STANCES]).catch(() => {
+        return subqChoice(state, question, [...options]).catch(() => {
           failures++
           return null
         })
@@ -145,39 +757,79 @@ export async function simulateProject(input: {
     )
     answers.forEach((answer, i) => {
       agents[i].historia[round] =
-        (answer && draw(answer.probabilities)) ?? agents[i].historia[round - 1] ?? 'Le da lo mismo'
+        (answer && draw(answer.probabilities, quantiles[i], options)) ??
+        agents[i].historia[round - 1] ??
+        options[Math.floor(options.length / 2)]
+      steps[i].push({
+        postura: agents[i].historia[round],
+        rechazo: answer && options === STANCES ? rejectionOf(answer.probabilities) : null,
+        escucho: heardSummary(heard[i], options),
+      })
     })
-    rounds.push({ ronda: round, distribucion: distribution(round) })
+    if (round === 0 && explained.length) {
+      explicando = true
+      yield snapshot(0)
+      const reasons = await Promise.all(
+        explained.map((id) =>
+          explain({
+            perfil: profileOf(agents[id]),
+            ubicacion: agents[id].ubicacion,
+            proyecto: input.proyecto,
+            contexto: input.contexto,
+            pregunta: question,
+            opciones: [...options],
+          }),
+        ),
+      )
+      explained.forEach((id, i) => (agents[id].razonamiento = reasons[i]))
+      explicando = false
+    }
+    if (calibration && round === input.rondas) await calibration
+    yield snapshot(round)
   }
+}
 
-  const references = await readOnly(
-    (sql) => sql<
-      {
-        caso: string
-        comuna: string | null
-        anio: number | null
-        tipo_proyecto: string | null
-        pct_rechazo: number | null
-      }[]
-    >`
-      select caso, comuna, anio, tipo_proyecto, pct_rechazo::float8 as pct_rechazo
-      from public.casos_conflicto_urbano
-      where pct_rechazo is not null
-      order by anio desc nulls last
-      limit 8`,
-  )
+export type ProjectSnapshot = Extract<
+  Awaited<ReturnType<ReturnType<typeof simulateProject>['next']>>['value'],
+  { error: null }
+>
 
-  const last = input.rondas
+const lastOf = (r: { distribucion: Record<string, number> }[]) => r[r.length - 1]?.distribucion
+
+export function summarizeForModel(output: ProjectSnapshot | { error: string } | undefined) {
+  if (!output || output.error !== null) return output ?? { error: 'Sin resultado.' }
   return {
-    error: null,
-    proyecto: input.proyecto,
-    comuna: input.comuna,
-    contexto: input.contexto,
-    agentes: agents.length,
-    rondas: rounds,
-    cambiaron: agents.filter((a) => a.historia[0] !== a.historia[last]).length,
-    fallas: failures,
-    trayectorias: sample(agents, 5).map((a) => ({ perfil: a.corto, historia: a.historia })),
-    referencias: references,
+    proyecto: output.proyecto,
+    pregunta: output.pregunta,
+    comuna: output.comuna,
+    agentes: output.agentes,
+    rondas: output.rondasTotal,
+    inicio: output.rondas[0]?.distribucion,
+    final: lastOf(output.rondas),
+    cambiaron: output.cambiaron,
+    fallas: output.fallas,
+    grupos: output.grupos.map((g) => ({
+      grupo: g.nombre,
+      agentes: g.agentes,
+      censo: g.censo,
+      inicio: g.rondas[0]?.distribucion,
+      final: lastOf(g.rondas),
+      cambiaron: g.cambiaron,
+    })),
+    valores_pedidos: output.valores,
+    agentes_con_valores_reales: output.agentes_con_valores,
+    error_del_cruce: output.error_cruce,
+    calibracion_del_tema: output.calibracion,
+    coherencia_razones_vs_subq: output.coherencia,
+    razones_de_agentes: output.explicados.slice(0, 16).map((e) => ({
+      grupo: e.grupo,
+      perfil: e.perfil,
+      postura_inicial_subq: e.pasos[0]?.postura,
+      postura_haiku: e.razonamiento.postura,
+      razones: e.razonamiento.razones,
+      cambiaria_si: e.razonamiento.cambiaria_si,
+    })),
+    contexto_que_vieron_los_agentes: output.contexto,
+    precedentes_no_usados_en_la_simulacion: output.referencias,
   }
 }

@@ -1,0 +1,140 @@
+import type { ChatPart, ChatTools } from './chat-types'
+
+export type ToolName = keyof ChatTools
+export type ToolPart = Extract<ChatPart, { type: `tool-${string}` }>
+type TextPart = Extract<ChatPart, { type: 'text' }>
+export type StepState = 'running' | 'done' | 'failed'
+
+export type FlowStep =
+  | { id: string; kind: 'think'; title: string; state: StepState; text: string }
+  | { id: string; kind: 'tool'; title: string; state: StepState; part: ToolPart; error?: string }
+
+export type Flow = {
+  steps: FlowStep[]
+  shown: (TextPart | ToolPart)[]
+  answer: string
+  sources: { url: string; title: string | null }[]
+  current: FlowStep | null
+}
+
+const PROCESS_ONLY = new Set<ToolName>([
+  'catalogoDatos',
+  'buscarPreguntas',
+  'buscarProyectos',
+  'consultarTabla',
+  'buscarLugar',
+  'geocodificar',
+  'web_search',
+  'web_fetch',
+])
+
+export const toolName = (part: ToolPart) => part.type.slice(5) as ToolName
+
+const isTool = (part: ChatPart): part is ToolPart => part.type.startsWith('tool-')
+
+type Input = Record<string, unknown>
+
+const hostOf = (url: string) => {
+  try {
+    return new URL(url).hostname.replace(/^www\./, '')
+  } catch {
+    return url
+  }
+}
+const quote = (value: unknown) => (typeof value === 'string' && value ? ` «${value}»` : '')
+const where = (value: unknown) => (typeof value === 'string' && value ? ` en ${value}` : '')
+
+function describe(name: ToolName, input: Input): string {
+  switch (name) {
+    case 'catalogoDatos':
+      return 'Revisó qué datos hay cargados'
+    case 'buscarPreguntas':
+      return `Buscó preguntas${quote(input.texto)}${where(input.encuesta)}`
+    case 'distribucionRespuestas':
+      return `Calculó cómo respondieron ${input.variable ?? ''} (${input.encuesta ?? ''}${input.comuna ? `, ${input.comuna}` : ''})`
+    case 'acuiferoEnPunto':
+      return `Consultó el acuífero${where(input.lugar)}`
+    case 'buscarProyectos':
+      return `Buscó proyectos${quote(input.texto)}${where(input.comuna)}`
+    case 'entornoDePunto':
+      return `Revisó el entorno a ${input.radio_m ?? 2000} m${where(input.lugar)}`
+    case 'simularPanel':
+      return `Simuló ${input.agentes ?? ''} agentes ${input.modelo ?? 'subq'} en ${input.variable ?? ''}`
+    case 'simularProyecto':
+      return `Simuló la reacción ${input.lat === undefined ? 'de vecinos' : 'por distancia al proyecto'}${where(input.comuna)}${input.contraste ? ` y ${input.contraste}` : ''}`
+    case 'consultarTabla':
+      return `Miró filas de ${input.tabla ?? 'una tabla'}`
+    case 'validarConCasosReales':
+      return 'Validó la simulación contra votaciones reales'
+    case 'buscarLugar':
+      return `Buscó el lugar${quote(input.texto)}${where(input.comuna)}`
+    case 'geocodificar':
+      return `Ubicó${quote(input.lugar)} en OpenStreetMap`
+    case 'web_search':
+      return `Buscó en la web${quote(input.query)}`
+    case 'web_fetch':
+      return `Leyó una página web${typeof input.url === 'string' ? ` (${hostOf(input.url)})` : ''}`
+  }
+}
+
+const stateOf = (part: ToolPart): StepState =>
+  part.state === 'output-available'
+    ? part.preliminary
+      ? 'running'
+      : 'done'
+    : part.state === 'output-error'
+      ? 'failed'
+      : 'running'
+
+// Web citations split one answer into many text parts; consecutive text is one paragraph stream.
+export function project(parts: ChatPart[]): Flow {
+  const flow: Flow = { steps: [], shown: [], answer: '', sources: [], current: null }
+  let inText = false
+  parts.forEach((part, i) => {
+    if (part.type === 'source-url') {
+      if (!flow.sources.some((s) => s.url === part.url))
+        flow.sources.push({ url: part.url, title: part.title ?? null })
+      return
+    }
+    if (part.type === 'step-start') return
+    if (part.type === 'text') {
+      const last = flow.shown.at(-1)
+      if (inText && last?.type === 'text') {
+        flow.shown[flow.shown.length - 1] = { ...last, text: last.text + part.text }
+        flow.answer += part.text
+      } else {
+        flow.shown.push(part)
+        flow.answer += (flow.answer ? '\n\n' : '') + part.text
+      }
+      inText = true
+      return
+    }
+    inText = false
+    if (part.type === 'reasoning') {
+      flow.steps.push({
+        id: `think-${i}`,
+        kind: 'think',
+        title: part.state === 'streaming' ? 'Pensando…' : 'Pensó',
+        state: part.state === 'streaming' ? 'running' : 'done',
+        text: part.text,
+      })
+    } else if (isTool(part)) {
+      const name = toolName(part)
+      flow.steps.push({
+        id: part.toolCallId,
+        kind: 'tool',
+        title: describe(name, (part.input ?? {}) as Input),
+        state: stateOf(part),
+        part,
+        error: part.state === 'output-error' ? part.errorText : undefined,
+      })
+      if (part.state !== 'output-error' && !PROCESS_ONLY.has(name)) flow.shown.push(part)
+      if (name === 'web_fetch' && part.state === 'output-available' && !part.preliminary) {
+        const url = (part.output as { url?: string } | undefined)?.url
+        if (url && !flow.sources.some((s) => s.url === url)) flow.sources.push({ url, title: null })
+      }
+    }
+  })
+  flow.current = flow.steps.filter((s) => s.state === 'running').at(-1) ?? null
+  return flow
+}

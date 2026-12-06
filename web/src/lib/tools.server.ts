@@ -1,6 +1,8 @@
+import { anthropic } from '@ai-sdk/anthropic'
 import { tool } from 'ai'
 import { z } from 'zod'
 import { listTables } from './catalog.server'
+import { CROSS_SURVEYS } from './crossing.server'
 import { readOnly } from './db.server'
 import {
   askSubq,
@@ -10,12 +12,46 @@ import {
   subqKey,
   velumKey,
 } from './agents.server'
-import { simulateProject } from './simulation.server'
+import { backtest } from './backtest.server'
+import { simulateProject, summarizeForModel } from './simulation.server'
 import { availableSurveys, questionsUnion, SURVEYS } from './surveys.server'
 
 const ACCENTED = 'áéíóúüñÁÉÍÓÚÜÑ'
 const PLAIN = 'aeiouunAEIOUUN'
 const fold = (text: string) => text.replace(/[áéíóúüñÁÉÍÓÚÜÑ]/g, (c) => PLAIN[ACCENTED.indexOf(c)])
+
+const NOMINATIM_URL = 'https://nominatim.openstreetmap.org/search'
+let nominatimNext = 0
+
+// Nominatim's usage policy allows one request per second and asks for an identifying User-Agent.
+async function nominatim(query: string) {
+  const wait = nominatimNext - Date.now()
+  nominatimNext = Math.max(nominatimNext, Date.now()) + 1100
+  if (wait > 0) await new Promise((resolve) => setTimeout(resolve, wait))
+  const url = new URL(NOMINATIM_URL)
+  url.search = new URLSearchParams({
+    q: query,
+    format: 'jsonv2',
+    countrycodes: 'cl',
+    viewbox: '-71.8,-32.5,-69.7,-34.5',
+    bounded: '1',
+    limit: '5',
+  }).toString()
+  const response = await fetch(url, {
+    headers: { 'User-Agent': 'Metrics-Santiago/0.1 (simulador de participacion ciudadana)' },
+  })
+  if (!response.ok) throw new Error(`Nominatim ${response.status}`)
+  return (await response.json()) as {
+    osm_type: string
+    osm_id: number
+    lat: string
+    lon: string
+    name: string
+    display_name: string
+    category: string
+    type: string
+  }[]
+}
 
 const WITH_RESPONSES = ['CEP', 'ENMA', 'ENUSC', 'INJUV', 'CASEN', 'EBS'] as const
 
@@ -25,6 +61,94 @@ const clip = (value: unknown) => {
   if (value === null || value === undefined) return null
   const text = typeof value === 'object' ? JSON.stringify(value) : String(value)
   return text.length > 140 ? `${text.slice(0, 139)}…` : text
+}
+
+async function aquifersAt(lat: number, lon: number, lugar?: string) {
+  const acuiferos = await readOnly(
+    (sql) => sql<
+      {
+        cod_shac: string
+        shac: string
+        estado: string
+        acuifero: string | null
+        resolucion_dga: number | null
+        fecha_resolucion: string | null
+        fuente_url: string
+      }[]
+    >`
+      select cod_shac, shac, estado, acuifero, resolucion_dga, fecha_resolucion::text, fuente_url
+      from public.dga_acuiferos
+      where extensions.st_contains(geom, extensions.st_setsrid(extensions.st_point(${lon}, ${lat}), 4326))`,
+  )
+  return { lat, lon, lugar: lugar ?? null, acuiferos }
+}
+
+function surroundings(lat: number, lon: number, radio_m: number, lugar?: string) {
+  return readOnly(async (sql) => {
+    const point = sql`extensions.st_setsrid(extensions.st_makepoint(${lon}, ${lat}), 4326)`
+    const near = (table: string, extra = sql``) => sql<
+      {
+        total: number
+        extra: number | null
+        cercanos: { nombre: string; m: number }[] | null
+      }[]
+    >`
+      with t as (
+        select nombre, round(extensions.st_distance(geom::extensions.geography, ${point}::extensions.geography))::int as m
+               ${extra}
+        from public.${sql(table)}
+        where extensions.st_dwithin(geom::extensions.geography, ${point}::extensions.geography, ${radio_m})
+      )
+      select count(*)::int as total,
+             ${table === 'mineduc_colegios' ? sql`sum(matricula)::int` : sql`null::int`} as extra,
+             (select json_agg(json_build_object('nombre', nombre, 'm', m) order by m)
+              from (select nombre, m from t order by m limit 3) c) as cercanos
+      from t`
+    const layers = [
+      ['Colegios', 'mineduc_colegios', 'alumnos matriculados en esos colegios'],
+      ['Salud', 'minsal_establecimientos', null],
+      ['Paraderos', 'dtpm_paraderos', null],
+      ['Subestaciones', 'energia_subestaciones', null],
+      ['Proyectos con RCA', 'seia_proyectos', null],
+      ['Sancionatorios SMA', 'sma_sancionatorios', null],
+    ] as const
+    const capas = []
+    for (const [label, table, extraLabel] of layers) {
+      const [row] = await near(table, table === 'mineduc_colegios' ? sql`, matricula` : sql``)
+      capas.push({
+        capa: label,
+        total: row?.total ?? 0,
+        extra: extraLabel && row?.extra ? `${row.extra} ${extraLabel}` : null,
+        cercanos: row?.cercanos ?? [],
+      })
+    }
+    const zonas = await sql<
+      { zona: string | null; nombre: string | null; uso_preferente: string | null }[]
+    >`
+      select zona, nombre, uso_preferente from public.prms_zonas
+      where extensions.st_contains(geom, ${point}) limit 3`
+    const riesgos = await sql<{ nombre: string | null; norma: string | null }[]>`
+      select nombre, norma from public.prms_riesgo
+      where extensions.st_contains(geom, ${point}) limit 3`
+    return { lat, lon, radio_m, lugar: lugar ?? null, capas, zonas, riesgos }
+  })
+}
+
+async function projectContext(lat: number | undefined, lon: number | undefined) {
+  if (lat === undefined || lon === undefined) return 'Sin datos de entorno.'
+  const facts: string[] = []
+  const entorno = await surroundings(lat, lon, 2000)
+  for (const c of entorno.capas) {
+    const near = c.cercanos[0]
+      ? `, el más cercano a ${c.cercanos[0].m} m (${c.cercanos[0].nombre})`
+      : ''
+    facts.push(`${c.capa} a 2 km: ${c.total}${c.extra ? ` (${c.extra})` : ''}${near}`)
+  }
+  for (const zona of entorno.zonas)
+    facts.push(`Zonificación PRMS: ${zona.nombre ?? zona.uso_preferente}`)
+  const agua = await aquifersAt(lat, lon)
+  for (const a of agua.acuiferos) facts.push(`Acuífero ${a.shac}: ${a.estado} según la DGA`)
+  return facts.join('. ')
 }
 
 export const tools = {
@@ -156,26 +280,99 @@ export const tools = {
       lon: z.number().min(-71.8).max(-69.7),
       lugar: z.string().optional().describe('Nombre del lugar para mostrar'),
     }),
-    execute: async ({ lat, lon, lugar }) => {
-      const acuiferos = await readOnly(
+    execute: ({ lat, lon, lugar }) => aquifersAt(lat, lon, lugar),
+  }),
+
+  buscarLugar: tool({
+    description:
+      'Ubica un lugar con nombre que ya está en Supabase: centros de salud (CESFAM, SAPU, hospitales; MINSAL), colegios (MINEDUC), paraderos y estaciones de metro (DTPM) y proyectos con RCA (SEIA). Busca por palabras del nombre, tipo o dirección y devuelve coordenadas y fuente. Úsala antes que geocodificar.',
+    inputSchema: z.object({
+      texto: z.string().describe('Palabras del nombre, tipo o dirección, ej. "cesfam bellavista"'),
+      comuna: z.string().optional().describe('Comuna para acotar, ej. La Florida'),
+    }),
+    execute: async ({ texto, comuna }) => {
+      const patterns = fold(texto)
+        .toLowerCase()
+        .split(/\s+/)
+        .filter((word) => word.length > 1)
+        .map((word) => `%${word}%`)
+      if (!patterns.length) return { texto, comuna: comuna ?? null, lugares: [] }
+      const lugares = await readOnly(
         (sql) => sql<
           {
-            cod_shac: string
-            shac: string
-            estado: string
-            acuifero: string | null
-            resolucion_dga: number | null
-            fecha_resolucion: string | null
-            fuente_url: string
+            capa: string
+            nombre: string
+            detalle: string | null
+            direccion: string | null
+            comuna: string | null
+            lat: number
+            lon: number
+            fuente_url: string | null
           }[]
         >`
-          select cod_shac, shac, estado, acuifero, resolucion_dga, fecha_resolucion::text, fuente_url
-          from public.dga_acuiferos
-          where extensions.st_contains(geom, extensions.st_setsrid(extensions.st_point(${lon}, ${lat}), 4326))`,
+          with lugares as (
+            select 'Salud' as capa, nombre, tipo as detalle, direccion, comuna, lat, lon, fuente_url
+            from public.minsal_establecimientos
+            union all
+            select 'Colegio', nombre, dependencia, null, comuna, lat, lon, fuente_url from public.mineduc_colegios
+            union all
+            select 'Transporte', nombre, modo, null, null, lat, lon, fuente_url from public.dtpm_paraderos
+            union all
+            select 'Proyecto SEIA', nombre, tipologia, null, comunas, lat, lon, fuente_url from public.seia_proyectos
+          )
+          select capa, nombre, detalle, direccion, comuna, lat::float8 as lat, lon::float8 as lon, fuente_url
+          from lugares
+          where lat is not null
+            and lower(translate(concat_ws(' ', nombre, detalle, direccion), ${ACCENTED}, ${PLAIN})) like all (${patterns})
+            ${comuna ? sql`and lower(translate(comuna, ${ACCENTED}, ${PLAIN})) like ${`%${fold(comuna).toLowerCase()}%`}` : sql``}
+          order by capa, nombre
+          limit 12`,
       )
-      return { lat, lon, lugar: lugar ?? null, acuiferos }
+      return { texto, comuna: comuna ?? null, lugares }
     },
   }),
+
+  geocodificar: tool({
+    description:
+      'Convierte una dirección, cruce de calles o lugar que no está en buscarLugar en coordenadas, con OpenStreetMap (Nominatim). Solo envía el texto del lugar. Acotado a la Región Metropolitana.',
+    inputSchema: z.object({
+      lugar: z
+        .string()
+        .describe('Dirección o lugar con comuna, ej. "San José de la Estrella 1000, La Florida"'),
+    }),
+    execute: async ({ lugar }) => {
+      try {
+        const results = await nominatim(lugar)
+        return {
+          lugar,
+          error: null,
+          resultados: results.map((r) => ({
+            nombre: r.name || r.display_name.split(',')[0],
+            direccion: r.display_name,
+            tipo: `${r.category}/${r.type}`,
+            lat: Number(r.lat),
+            lon: Number(r.lon),
+            fuente_url: `https://www.openstreetmap.org/${r.osm_type}/${r.osm_id}`,
+          })),
+        }
+      } catch (error) {
+        return { lugar, error: String(error), resultados: [] }
+      }
+    },
+  }),
+
+  web_search: anthropic.tools.webSearch_20250305({
+    maxUses: 3,
+    userLocation: {
+      type: 'approximate',
+      country: 'CL',
+      region: 'Región Metropolitana',
+      city: 'Santiago',
+      timezone: 'America/Santiago',
+    },
+  }),
+
+  web_fetch: anthropic.tools.webFetch_20250910({ maxUses: 3, maxContentTokens: 8000 }),
 
   buscarProyectos: tool({
     description:
@@ -229,55 +426,7 @@ export const tools = {
       radio_m: z.number().int().min(100).max(5000).default(2000),
       lugar: z.string().optional(),
     }),
-    execute: async ({ lat, lon, radio_m, lugar }) =>
-      readOnly(async (sql) => {
-        const point = sql`extensions.st_setsrid(extensions.st_makepoint(${lon}, ${lat}), 4326)`
-        const near = (table: string, extra = sql``) => sql<
-          {
-            total: number
-            extra: number | null
-            cercanos: { nombre: string; m: number }[] | null
-          }[]
-        >`
-          with t as (
-            select nombre, round(extensions.st_distance(geom::extensions.geography, ${point}::extensions.geography))::int as m
-                   ${extra}
-            from public.${sql(table)}
-            where extensions.st_dwithin(geom::extensions.geography, ${point}::extensions.geography, ${radio_m})
-          )
-          select count(*)::int as total,
-                 ${table === 'mineduc_colegios' ? sql`sum(matricula)::int` : sql`null::int`} as extra,
-                 (select json_agg(json_build_object('nombre', nombre, 'm', m) order by m)
-                  from (select nombre, m from t order by m limit 3) c) as cercanos
-          from t`
-        const layers = [
-          ['Colegios', 'mineduc_colegios', 'alumnos matriculados en esos colegios'],
-          ['Salud', 'minsal_establecimientos', null],
-          ['Paraderos', 'dtpm_paraderos', null],
-          ['Subestaciones', 'energia_subestaciones', null],
-          ['Proyectos con RCA', 'seia_proyectos', null],
-          ['Sancionatorios SMA', 'sma_sancionatorios', null],
-        ] as const
-        const capas = []
-        for (const [label, table, extraLabel] of layers) {
-          const [row] = await near(table, table === 'mineduc_colegios' ? sql`, matricula` : sql``)
-          capas.push({
-            capa: label,
-            total: row?.total ?? 0,
-            extra: extraLabel && row?.extra ? `${row.extra} ${extraLabel}` : null,
-            cercanos: row?.cercanos ?? [],
-          })
-        }
-        const zonas = await sql<
-          { zona: string | null; nombre: string | null; uso_preferente: string | null }[]
-        >`
-          select zona, nombre, uso_preferente from public.prms_zonas
-          where extensions.st_contains(geom, ${point}) limit 3`
-        const riesgos = await sql<{ nombre: string | null; norma: string | null }[]>`
-          select nombre, norma from public.prms_riesgo
-          where extensions.st_contains(geom, ${point}) limit 3`
-        return { lat, lon, radio_m, lugar: lugar ?? null, capas, zonas, riesgos }
-      }),
+    execute: ({ lat, lon, radio_m, lugar }) => surroundings(lat, lon, radio_m, lugar),
   }),
 
   simularPanel: tool({
@@ -404,53 +553,128 @@ export const tools = {
 
   simularProyecto: tool({
     description:
-      'Úsala para cualquier «¿qué pasa si…?» sobre un proyecto en una comuna. Flujo agéntico tipo paper (arXiv 2506.12078): arma un panel de vecinos reales de la comuna (CASEN, ponderado), les da el proyecto y su entorno con datos reales, recoge su postura con SubQ y la hace evolucionar en rondas donde cada agente escucha a sus vecinos de una red. Tarda cerca de un minuto con 200 agentes y 5 rondas.',
+      'Úsala para cualquier «¿qué pasa si…?» sobre un proyecto en la Región Metropolitana. Flujo agéntico tipo paper (arXiv 2506.12078), con cruce de datos reales. Con lat y lon arma el panel por distancia: al frente (0–300 m), el barrio (300 m–1 km), el resto de la comuna y, si das contraste, otra comuna lejana. Cada agente toma vivienda, tenencia y transporte del censo 2024 de una manzana real, edad y educación de una persona de la CASEN 2024 de su comuna y, con valores, las respuestas reales de una persona parecida en las encuestas que elijas (CEP, ENMA, ENUSC, INJUV, EBS). Con valores también calibra el tema: mide si el modelo acierta lo que respondieron personas reales. Una muestra de agentes explica su postura con Haiku. SubQ recoge la postura y la hace evolucionar en rondas donde cada agente escucha a gente de su anillo y sus razones. Tarda 1 a 2 minutos con 200 agentes.',
     inputSchema: z.object({
       proyecto: z.string().describe('Descripción breve y factual del proyecto'),
-      comuna: z.string().default('Quilicura'),
+      comuna: z
+        .string()
+        .describe(
+          'Comuna de la Región Metropolitana donde está el proyecto, ej. Quilicura, Providencia o Puente Alto. Si la comuna no tiene datos, la herramienta devuelve la lista de comunas disponibles.',
+        ),
       lat: z.number().min(-34.5).max(-32.5).optional(),
       lon: z.number().min(-71.8).max(-69.7).optional(),
+      contraste: z
+        .string()
+        .optional()
+        .describe(
+          'Otra comuna, lejos del proyecto, para comparar, ej. Puente Alto. Solo con lat y lon.',
+        ),
+      valores: z
+        .array(z.object({ encuesta: z.enum(CROSS_SURVEYS), variable: z.string() }))
+        .max(8)
+        .optional()
+        .describe(
+          'Preguntas de encuestas relacionadas con el tema, tal como las devuelve buscarPreguntas (encuesta y código de variable). Ej. para un data center: preocupación por el agua (ENMA), confianza en empresas (CEP). De 2 a 6.',
+        ),
+      pregunta: z
+        .string()
+        .optional()
+        .describe('Pregunta exacta a los agentes, si no es «¿apoya o rechaza?»'),
+      opciones: z
+        .array(z.string())
+        .min(2)
+        .max(6)
+        .optional()
+        .describe('Alternativas de la pregunta, si no son las de apoyo y rechazo'),
       agentes: z.number().int().min(10).max(200).default(200),
       rondas: z.number().int().min(1).max(5).default(5),
+      explicar: z
+        .number()
+        .int()
+        .min(0)
+        .max(15)
+        .default(8)
+        .describe('Agentes por anillo que explican su postura con Haiku'),
     }),
-    execute: async ({ proyecto, comuna, lat, lon, agentes, rondas }, options) => {
-      if (!subqKey()) return { error: 'Falta SUBQ_API_KEY en el .env.' }
-      const facts: string[] = []
-      if (lat !== undefined && lon !== undefined) {
-        const entorno = (await tools.entornoDePunto.execute!(
-          { lat, lon, radio_m: 2000 },
-          options,
-        )) as {
-          capas: {
-            capa: string
-            total: number
-            extra: string | null
-            cercanos: { nombre: string; m: number }[]
-          }[]
-          zonas: { nombre: string | null; uso_preferente: string | null }[]
-        }
-        for (const c of entorno.capas) {
-          const near = c.cercanos[0]
-            ? `, el más cercano a ${c.cercanos[0].m} m (${c.cercanos[0].nombre})`
-            : ''
-          facts.push(`${c.capa} a 2 km: ${c.total}${c.extra ? ` (${c.extra})` : ''}${near}`)
-        }
-        for (const zona of entorno.zonas)
-          facts.push(`Zonificación PRMS: ${zona.nombre ?? zona.uso_preferente}`)
-        const agua = (await tools.acuiferoEnPunto.execute!({ lat, lon }, options)) as {
-          acuiferos: { shac: string; estado: string }[]
-        }
-        for (const a of agua.acuiferos) facts.push(`Acuífero ${a.shac}: ${a.estado} según la DGA`)
+    execute: async function* ({
+      proyecto,
+      comuna,
+      lat,
+      lon,
+      contraste,
+      valores,
+      pregunta,
+      opciones,
+      agentes,
+      rondas,
+      explicar,
+    }) {
+      if (!subqKey()) {
+        yield { error: 'Falta SUBQ_API_KEY en el .env.' }
+        return
       }
-      return simulateProject({
+      yield* simulateProject({
         proyecto,
         comuna,
-        contexto: facts.join('. ') || 'Sin datos de entorno.',
+        contexto: await projectContext(lat, lon),
         agentes,
         rondas,
         vecinos: 4,
+        lat,
+        lon,
+        contraste,
+        valores,
+        pregunta,
+        opciones,
+        explicar,
       })
     },
+    toModelOutput: ({ output }) => ({ type: 'json', value: summarizeForModel(output) }),
+  }),
+
+  validarConCasosReales: tool({
+    description:
+      'Mide qué tan bien predice la simulación: corre simularProyecto sobre consultas y votaciones vecinales reales de Santiago (altura en El Aguilucho, anfiteatro del Parque Bustamante, comercio ambulante en Puente Alto, Jardines de Colón, Parque Los Dominicos) con su pregunta y alternativas reales, y compara con el resultado verdadero. Úsala cuando pregunten por la confiabilidad o la validación. Tarda 1 a 3 minutos.',
+    inputSchema: z.object({
+      agentes: z.number().int().min(20).max(200).default(100),
+      rondas: z.number().int().min(0).max(5).default(2),
+    }),
+    execute: async function* ({ agentes, rondas }) {
+      if (!subqKey()) {
+        yield { error: 'Falta SUBQ_API_KEY en el .env.' }
+        return
+      }
+      yield* backtest(projectContext, agentes, rondas)
+    },
+    toModelOutput: ({ output }) => ({
+      type: 'json',
+      value:
+        output && 'casos' in output
+          ? {
+              resumen: {
+                casos_evaluados: output.resumen.casos,
+                aciertos_opcion_ganadora: output.resumen.aciertos,
+                aciertos_solo_agentes_a_menos_de_1km: output.resumen.aciertos_cerca,
+                error_medio_en_la_opcion_ganadora_puntos:
+                  output.resumen.error_medio === null
+                    ? null
+                    : Math.round(output.resumen.error_medio * 1000) / 10,
+                distancia_media_entre_distribuciones_0_a_1: output.resumen.tvd_media,
+              },
+              casos: output.casos.map((c) => ({
+                caso: c.titulo,
+                comuna: c.comuna,
+                anio: c.anio,
+                real: c.real,
+                simulado: c.simulado,
+                cerca_1km: c.cerca,
+                acierta_ganador: c.acierta,
+                error_ganador: c.error_ganador,
+                error: c.error,
+              })),
+            }
+          : output,
+    }),
   }),
 
   consultarTabla: tool({

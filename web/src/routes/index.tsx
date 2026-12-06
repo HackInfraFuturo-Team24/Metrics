@@ -78,8 +78,8 @@ function Home() {
       </section>
 
       <main className="chat" aria-live="polite">
-        {messages.map((m) => (
-          <Message key={m.id} message={m} />
+        {messages.map((m, i) => (
+          <Message key={m.id} message={m} streaming={busy && i === messages.length - 1} />
         ))}
         {status === 'submitted' && (
           <div className="msg assistant">
