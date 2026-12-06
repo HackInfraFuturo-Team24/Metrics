@@ -57,6 +57,23 @@ function toolText(part: ToolPart): string {
         ),
       ].join('\n')
     }
+    case 'tool-mostrar':
+      return part.output.bloques
+        .flatMap((b) =>
+          b.tipo === 'cifras'
+            ? b.items.map((i) => `- ${i.etiqueta}: ${i.valor} (${b.fuente})`)
+            : b.tipo === 'barras'
+              ? [
+                  b.titulo,
+                  ...b.items.map(
+                    (i) => `- ${i.etiqueta}: ${i.valor}${b.unidad === '%' ? '%' : ''}`,
+                  ),
+                ]
+              : b.tipo === 'citas'
+                ? b.items.map((i) => `«${i.texto}» (${i.quien}, ${i.postura})`)
+                : [],
+        )
+        .join('\n')
     default:
       return ''
   }

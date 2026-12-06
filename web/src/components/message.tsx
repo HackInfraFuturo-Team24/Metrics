@@ -3,6 +3,10 @@ import { toPlainText } from '#/lib/copy-text'
 import { describe, project, type ToolName, type ToolPart, toolName } from '#/lib/flow'
 import { AgentTrail } from './agent-trail'
 import { type ApprovalHandler, DecisionInbox } from './agentic/decision-inbox'
+import { useChatActions } from './chat-context'
+import { SimulationCompare } from './generative/compare'
+import { NextSteps } from './generative/next-steps'
+import { Icon } from './icons'
 import { InspectorButton } from './inspector'
 import { MarkdownText } from './markdown'
 import { MessageFooter } from './message-footer'
@@ -13,6 +17,7 @@ const INLINE = new Set<ToolName>([
   'validarConCasosReales',
   'simularPanel',
   'distribucionRespuestas',
+  'mostrar',
 ])
 
 function summary(part: ToolPart): string {
@@ -42,6 +47,32 @@ function ResultChip({ part, id }: { part: ToolPart; id: string }) {
   )
 }
 
+function UserMessage({ message }: { message: ChatMessage }) {
+  const text = message.parts.map((p) => (p.type === 'text' ? p.text : '')).join('')
+  const files = message.parts.filter((p) => p.type === 'file')
+  return (
+    <div className="msg user">
+      {files.length > 0 && (
+        <ul className="sent-files">
+          {files.map((f, i) => (
+            <li key={`${f.filename ?? 'archivo'}-${i}`}>
+              {f.mediaType.startsWith('image/') ? (
+                <img src={f.url} alt={f.filename ?? 'Imagen adjunta'} />
+              ) : (
+                <span className="sent-file">
+                  <Icon name="file" size={14} />
+                  {f.filename ?? 'PDF adjunto'}
+                </span>
+              )}
+            </li>
+          ))}
+        </ul>
+      )}
+      <div>{text}</div>
+    </div>
+  )
+}
+
 export function Message({
   message,
   streaming,
@@ -51,15 +82,18 @@ export function Message({
   streaming: boolean
   onApprove?: ApprovalHandler
 }) {
-  if (message.role === 'user') {
-    const text = message.parts.map((p) => (p.type === 'text' ? p.text : '')).join('')
-    return (
-      <div className="msg user">
-        <div>{text}</div>
-      </div>
-    )
-  }
+  const { lastId, lastQuestion } = useChatActions()
+  if (message.role === 'user') return <UserMessage message={message} />
   const flow = project(message.parts)
+  const simulation = flow.shown
+    .filter((p) => p.type === 'tool-simularProyecto' && p.state === 'output-available')
+    .at(-1)
+  const simulated =
+    simulation?.type === 'tool-simularProyecto' &&
+    simulation.state === 'output-available' &&
+    simulation.output.error === null
+      ? { proyecto: simulation.output.proyecto, pregunta: simulation.output.pregunta }
+      : null
   const { createdAt, finishedAt, telemetry } = message.metadata ?? {}
   return (
     <div className="msg assistant">
@@ -82,9 +116,18 @@ export function Message({
         const key = `${message.id}-${i}`
         if (part.type === 'text') return <MarkdownText key={key} text={part.text} />
         if (!INLINE.has(toolName(part))) return <ResultChip key={key} id={key} part={part} />
+        if (
+          part.type === 'tool-mostrar' &&
+          part.state === 'output-available' &&
+          part.output.bloques.length === 0
+        )
+          return null
         return (
-          <section key={key} className="result">
+          <section key={key} className={part.type === 'tool-mostrar' ? 'result bare' : 'result'}>
             <ToolView part={part} />
+            {part.type === 'tool-simularProyecto' && part.state === 'output-available' && (
+              <SimulationCompare callId={part.toolCallId} />
+            )}
           </section>
         )
       })}
@@ -119,6 +162,14 @@ export function Message({
           text={toPlainText(flow)}
           createdAt={createdAt}
           telemetry={telemetry}
+        />
+      )}
+      {!streaming && message.id === lastId && flow.answer && (
+        <NextSteps
+          id={message.id}
+          pregunta={lastQuestion}
+          respuesta={flow.answer}
+          simulacion={simulated}
         />
       )}
     </div>

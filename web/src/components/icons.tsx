@@ -39,6 +39,10 @@ const GLYPHS = {
   table: 'M3 4h18v16H3zM3 10h18M3 15h18M9 4v16',
   spark: 'M12 3l1.8 5.2L19 10l-5.2 1.8L12 17l-1.8-5.2L5 10l5.2-1.8z',
   scale: 'M12 4v16M6 8l-3 6h6zM18 8l-3 6h6zM6 8h12',
+  clip: 'M21 11.5l-8.6 8.6a5 5 0 0 1-7.1-7.1l8.6-8.6a3.3 3.3 0 0 1 4.7 4.7l-8.6 8.6a1.7 1.7 0 0 1-2.4-2.4l7.9-7.9',
+  mic: 'M12 3a3 3 0 0 0-3 3v6a3 3 0 0 0 6 0V6a3 3 0 0 0-3-3zM5 11a7 7 0 0 0 14 0M12 18v3',
+  file: 'M14 3H6v18h12V7zM14 3v4h4',
+  close: 'M6 6l12 12M18 6 6 18',
 } as const
 
 export type Glyph = keyof typeof GLYPHS
@@ -68,6 +72,7 @@ export const TOOL_GLYPHS: Record<string, Glyph> = {
   simularProyecto: 'agents',
   validarConCasosReales: 'check',
   consultarTabla: 'table',
+  mostrar: 'spark',
 }
 
 export const STACK = [

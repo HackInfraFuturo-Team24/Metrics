@@ -1,12 +1,17 @@
 import { useChat } from '@ai-sdk/react'
 import { createFileRoute } from '@tanstack/react-router'
 import { Button } from '@ui-sdk/react/button'
-import { Textarea } from '@ui-sdk/react/textarea'
-import { DefaultChatTransport, lastAssistantMessageIsCompleteWithApprovalResponses } from 'ai'
-import { useCallback, useRef, useState } from 'react'
+import {
+  DefaultChatTransport,
+  type FileUIPart,
+  lastAssistantMessageIsCompleteWithApprovalResponses,
+} from 'ai'
+import { useCallback, useMemo, useRef, useState } from 'react'
 import { ErrorNotice } from '#/components/agentic/error-notice'
 import { SurveyBadge } from '#/components/agentic/survey-badge'
 import { ThinkingLoader } from '#/components/agentic/thinking-loader'
+import { ChatContext, simulationsIn } from '#/components/chat-context'
+import { Composer } from '#/components/composer'
 import { InspectorProvider } from '#/components/inspector'
 import { Message } from '#/components/message'
 import { Examples } from '#/components/examples'
@@ -28,7 +33,6 @@ const toBottom = () =>
 function Home() {
   const home = Route.useLoaderData()
   const { viewer } = Route.useRouteContext()
-  const [input, setInput] = useState('')
   const [hitl, setHitl] = useState(true)
   const { messages, sendMessage, stop, addToolApprovalResponse, status, error } =
     useChat<ChatMessage>({
@@ -59,12 +63,22 @@ function Home() {
     }
   }, [])
 
-  const send = (text: string) => {
+  const send = (text: string, files: FileUIPart[] = []) => {
     if (busy || !text.trim()) return
     follow.current = true
     toBottom()
-    void sendMessage({ text }, { body: { hitl } })
-    setInput('')
+    void sendMessage({ text, files }, { body: { hitl } })
+  }
+
+  const lastAssistant = messages.filter((m) => m.role === 'assistant').at(-1)
+  const lastUser = messages.filter((m) => m.role === 'user').at(-1)
+  const simulations = useMemo(() => simulationsIn(messages), [messages])
+  const actions = {
+    send: (text: string) => send(text),
+    busy,
+    lastId: lastAssistant?.id ?? null,
+    lastQuestion: lastUser?.parts.map((p) => (p.type === 'text' ? p.text : '')).join('') ?? '',
+    simulations,
   }
 
   return (
@@ -136,16 +150,18 @@ function Home() {
           </section>
 
           <main className="chat" aria-live="polite" ref={followStream}>
-            {messages.map((m, i) => (
-              <Message
-                key={m.id}
-                message={m}
-                streaming={busy && i === messages.length - 1}
-                onApprove={(args) =>
-                  addToolApprovalResponse({ ...args, options: { body: { hitl } } })
-                }
-              />
-            ))}
+            <ChatContext value={actions}>
+              {messages.map((m, i) => (
+                <Message
+                  key={m.id}
+                  message={m}
+                  streaming={busy && i === messages.length - 1}
+                  onApprove={(args) =>
+                    addToolApprovalResponse({ ...args, options: { body: { hitl } } })
+                  }
+                />
+              ))}
+            </ChatContext>
             {status === 'submitted' && (
               <div className="msg assistant">
                 <ThinkingLoader label="Analizando solicitud…" status="running" />
@@ -155,32 +171,7 @@ function Home() {
           </main>
 
           <div className="composer">
-            <form
-              onSubmit={(event) => {
-                event.preventDefault()
-                send(input)
-              }}
-            >
-              <Textarea
-                aria-label="Pregunta"
-                placeholder="Pregunta qué pasa si…"
-                value={input}
-                onValueChange={(value) => setInput(value)}
-                submitShortcut="enter"
-                onSubmit={(value) => send(value)}
-                autoResize
-                rows={1}
-              />
-              {busy ? (
-                <Button type="button" className="send stop" onClick={() => void stop()}>
-                  Detener
-                </Button>
-              ) : (
-                <Button type="submit" className="send" disabled={!input.trim()}>
-                  Preguntar
-                </Button>
-              )}
-            </form>
+            <Composer busy={busy} onSend={send} onStop={() => void stop()} />
             <p className="note">
               Los datos vienen de {home.source ?? 'la base de datos'}. Las respuestas del modelo
               pueden equivocarse; revisa la fuente.

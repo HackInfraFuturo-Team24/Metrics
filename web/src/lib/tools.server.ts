@@ -13,6 +13,7 @@ import {
   velumKey,
 } from './agents.server'
 import { backtest } from './backtest.server'
+import { bloque, evidenceOf, groundBlocks } from './blocks'
 import { placeTools } from './places.server'
 import { simulateProject, summarizeForModel } from './simulation.server'
 import { webTools } from './web.server'
@@ -736,4 +737,23 @@ export const tools = {
   }),
   ...placeTools,
   ...webTools,
+
+  mostrar: tool({
+    description:
+      'Muestra en la respuesta tarjetas visuales armadas con piezas fijas: cifras clave, barras, citas de agentes, una comparación de dos escenarios o pasos a seguir. Solo con cifras que aparecen en resultados de herramientas de este chat o en la pregunta, y citas copiadas tal cual de las razones de los agentes: lo que no aparezca se descarta. No repitas las barras ni el mapa que ya muestran simularProyecto o distribucionRespuestas.',
+    inputSchema: z.object({
+      titulo: z.string().optional(),
+      bloques: z.array(bloque).min(1).max(4),
+    }),
+    execute: async ({ titulo, bloques }, { messages }) => ({
+      titulo: titulo ?? null,
+      ...groundBlocks(bloques, evidenceOf(messages)),
+    }),
+    toModelOutput: ({ output }) => ({
+      type: 'text',
+      value: output.descartadas.length
+        ? `Mostrado. Se descartaron porque no salen de ninguna herramienta: ${output.descartadas.join('; ')}. No las uses en el texto.`
+        : 'Mostrado.',
+    }),
+  }),
 }

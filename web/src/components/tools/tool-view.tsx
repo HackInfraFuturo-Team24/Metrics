@@ -13,6 +13,7 @@ import {
   SurroundingsView,
   TableView,
 } from './views'
+import { BlocksView } from '../generative/blocks'
 import { FilesView, FileView, WebPageView, WebResultsView } from './places'
 
 export function ToolView({ part }: { part: ToolPart }) {
@@ -63,6 +64,8 @@ export function ToolView({ part }: { part: ToolPart }) {
       return <FilesView output={part.output} />
     case 'tool-leerArchivo':
       return <FileView output={part.output} />
+    case 'tool-mostrar':
+      return <BlocksView output={part.output} />
     default:
       return null
   }

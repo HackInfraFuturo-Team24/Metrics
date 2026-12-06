@@ -340,7 +340,7 @@ const STANCE_COLORS: Record<string, string> = {
   'Sin respaldo': '#a1a1aa',
 }
 
-type Simulation = Extract<ToolOutput<'simularProyecto'>, { error: null }>
+export type Simulation = Extract<ToolOutput<'simularProyecto'>, { error: null }>
 
 const PALETTE = ['#2563eb', '#f59e0b', '#10b981', '#ef4444', '#8b5cf6', '#64748b']
 // Options the chat writes itself («Lo acepta a regañadientes») get a color from what they mean, so a rejection is
@@ -357,7 +357,7 @@ const SENSE: [RegExp, string][] = [
   ],
 ]
 
-const colorFor = (option: string | null, options: string[]) =>
+export const colorFor = (option: string | null, options: string[]) =>
   !option
     ? '#a1a1aa'
     : (STANCE_COLORS[option] ??
@@ -365,7 +365,7 @@ const colorFor = (option: string | null, options: string[]) =>
       PALETTE[Math.max(options.indexOf(option), 0) % PALETTE.length])
 
 // Bars and legend hatch «Sin respaldo» so it never reads as one more grey stance; map dots need a solid fill.
-const paint = (option: string, options: string[]) =>
+export const paint = (option: string, options: string[]) =>
   option === 'Sin respaldo'
     ? 'repeating-linear-gradient(135deg, #a1a1aa 0 2px, #f4f4f5 2px 5px)'
     : colorFor(option, options)

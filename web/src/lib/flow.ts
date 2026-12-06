@@ -80,6 +80,8 @@ export function describe(name: ToolName, input: Input): string {
       return `Buscó archivos fuente${quote(input.texto)}`
     case 'leerArchivo':
       return `Leyó el archivo${quote(input.archivo)}`
+    case 'mostrar':
+      return 'Armó el resumen visual'
   }
 }
 
