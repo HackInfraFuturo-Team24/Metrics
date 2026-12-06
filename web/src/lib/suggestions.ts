@@ -3,9 +3,16 @@ import { listTables } from './catalog.server'
 import { hasDatabase, readOnly } from './db.server'
 import { availableSurveys } from './surveys.server'
 
-export type Category = 'simular' | 'gente' | 'territorio' | 'confianza'
+export type Category = 'listos' | 'simular' | 'gente' | 'territorio' | 'confianza'
 
-export type Suggestion = { category: Category; label: string; hint: string; prompt: string }
+export type Suggestion = {
+  category: Category
+  label: string
+  hint: string
+  prompt: string
+  // A conversation already run and saved in R2, so the case opens at once instead of simulating again.
+  demo?: string
+}
 
 const SURVEY_TOPICS: Record<string, Omit<Suggestion, 'category'>> = {
   CEP: {

@@ -116,3 +116,51 @@ test('small counts in prose pass, large unseen ones do not', () => {
     ['Mira los 3 anillos', 'Revisa 1.234 vecinos'],
   )
 })
+
+const matrix = (cell) => ({
+  tipo: 'matriz',
+  titulo: 'Postura por anillo',
+  unidad: '%',
+  filas: ['Al frente', 'El barrio'],
+  columnas: ['Rechaza', 'Apoya'],
+  valores: [
+    [42, 5],
+    [1234, cell],
+  ],
+  fuente: 'Simulación',
+  simulado: true,
+})
+
+test('a matrix with one invented cell is dropped whole', () => {
+  assert.equal(groundBlocks([matrix(0)], evidence).bloques.length, 1)
+  assert.equal(groundBlocks([matrix(66)], evidence).bloques.length, 0)
+})
+
+test('line points the tools never returned are dropped', () => {
+  const [block] = groundBlocks(
+    [
+      {
+        tipo: 'linea',
+        titulo: 'Rechazo por ronda',
+        unidad: '%',
+        series: [
+          {
+            nombre: 'Rechaza',
+            puntos: [
+              { x: 'Inicio', y: 42 },
+              { x: 'Ronda 1', y: 5 },
+              { x: 'Ronda 2', y: 91 },
+            ],
+          },
+        ],
+        fuente: 'Simulación',
+        simulado: true,
+      },
+    ],
+    evidence,
+  ).bloques
+  assert.deepEqual(
+    block.series[0].puntos.map((p) => p.x),
+    ['Inicio', 'Ronda 1'],
+  )
+})

@@ -21,6 +21,7 @@ import {
   type Valor,
 } from './crossing.server'
 import { readOnly } from './db.server'
+import { webConcerns } from './web.server'
 import { consistent, side } from './grounding'
 import { explain, type Fact, type Reasoning } from './reasons.server'
 
@@ -36,6 +37,14 @@ export const STANCES = [
 
 type GroupId = 'frente' | 'barrio' | 'comuna' | 'contraste'
 
+export type Rasgos = {
+  edad: number | null
+  sexo: string | null
+  vivienda: 'casa' | 'depto' | null
+  tenencia: 'propia' | 'arrienda' | null
+  transporte: Mode | null
+}
+
 type Agent = {
   id: number
   grupo: GroupId
@@ -44,6 +53,7 @@ type Agent = {
   ubicacion: string
   corto: string
   demo: CrossTarget
+  rasgos: Rasgos
   x: number | null
   y: number | null
   valores: Answer[]
@@ -388,25 +398,6 @@ function describeRow(row: CasenRow) {
   }
 }
 
-async function blockShapes(lat: number, lon: number) {
-  const rows = await readOnly(
-    (sql) => sql<{ d: string }[]>`
-      with c as (
-        select extensions.st_setsrid(extensions.st_makepoint(${lon}, ${lat}), 4326) as g
-      ),
-      u as (select extensions.st_transform(c.g, 32719) as p, c.g from c)
-      select extensions.st_assvg(
-               extensions.st_translate(
-                 extensions.st_simplifypreservetopology(extensions.st_transform(m.geom, 32719), 4),
-                 -extensions.st_x(u.p), -extensions.st_y(u.p)),
-               0, 0) as d
-      from public.censo_manzanas m, u
-      where extensions.st_dwithin(m.geom, u.g, 0.014)
-        and extensions.st_dwithin(m.geom::extensions.geography, u.g::extensions.geography, 1150)`,
-  )
-  return rows.map((r) => r.d).filter(Boolean)
-}
-
 const SHARES: Record<GroupId, number> = { frente: 0.35, barrio: 0.3, comuna: 0.2, contraste: 0.15 }
 
 async function spatialPanel(
@@ -529,9 +520,17 @@ async function spatialPanel(
         ? ` La estación de Metro más cercana a su casa es ${station.nombre}, a ${distance(station.d)}.`
         : ' No tiene una estación de Metro a menos de 2,5 km.'
       : ''
+    const rasgos: Rasgos = {
+      edad: row.edad,
+      sexo: row.sexo,
+      vivienda: d.vivienda < 0 ? null : depto ? 'depto' : 'casa',
+      tenencia: d.tenencia === 0 ? 'propia' : d.tenencia === 1 ? 'arrienda' : null,
+      transporte: d.transporte >= 0 ? MODES[d.transporte] : null,
+    }
     return {
       grupo: d.grupo,
       ...described,
+      rasgos,
       demo: {
         comuna: d.comuna,
         sexo: row.sexo,
@@ -544,10 +543,17 @@ async function spatialPanel(
       y: d.grupo === 'contraste' ? null : d.block.y,
     }
   })
-  const labels = new Map<string, { x: number; y: number; n: number }>()
-  for (const b of all.filter((block) => block.d < 1000)) {
-    const l = labels.get(b.comuna) ?? { x: 0, y: 0, n: 0 }
-    labels.set(b.comuna, { x: l.x + b.x, y: l.y + b.y, n: l.n + 1 })
+  const labelsOf = (list: typeof all) => {
+    const labels = new Map<string, { x: number; y: number; n: number }>()
+    for (const b of list) {
+      const l = labels.get(b.comuna) ?? { x: 0, y: 0, n: 0 }
+      labels.set(b.comuna, { x: l.x + b.x, y: l.y + b.y, n: l.n + 1 })
+    }
+    return [...labels].map(([texto, l]) => ({
+      texto: casenName(texto) ?? texto,
+      x: Math.round(l.x / l.n),
+      y: Math.round(l.y / l.n),
+    }))
   }
   return {
     error: null,
@@ -555,17 +561,14 @@ async function spatialPanel(
     people,
     groups: ids.map((g) => ({ id: g, nombre: names[g], censo: summarize(sets[g]) })),
     mapa: {
-      manzanas: await blockShapes(lat, lon),
-      etiquetas: [...labels].map(([texto, l]) => ({
-        texto: casenName(texto) ?? texto,
-        x: Math.round(l.x / l.n),
-        y: Math.round(l.y / l.n),
-      })),
+      centro: { lat, lon },
+      etiquetas: labelsOf(all.filter((block) => block.d < 1000)),
+      etiquetas_todo: labelsOf(all.filter((block) => block.d < 1000 || block.aqui)),
     },
   }
 }
 
-type Step = { postura: string; rechazo: number | null; escucho: string | null }
+type Step = { postura: string; rechazo: number | null; escucho: string | null; oyo: number[] }
 
 const rejectionOf = (probabilities: Record<string, number>) =>
   (probabilities['Rechaza'] ?? 0) + (probabilities['Rechaza mucho'] ?? 0)
@@ -647,6 +650,7 @@ export async function* simulateProject(input: {
   opciones?: string[]
   valores?: Valor[]
   calibrar?: boolean
+  buscarWeb?: boolean
   semilla?: number
   signal?: AbortSignal
 }) {
@@ -685,12 +689,23 @@ export async function* simulateProject(input: {
     return
   }
   const asked = (input.valores ?? []).slice(0, 8)
-  const suggested = await suggestValores(`${input.proyecto}. ${input.pregunta ?? ''}`, asked).catch(
-    (error: unknown) => {
-      console.warn('suggestValores failed', String(error).slice(0, 200))
-      return [] as Valor[]
-    },
-  )
+  // With fewer than two survey questions the agents have little to stand on, so the web says what people worry
+  // about and that steers the catalog search.
+  const web =
+    asked.length < 2 && input.buscarWeb !== false
+      ? await webConcerns(`${input.proyecto} ${input.comuna} vecinos preocupaciones`)
+      : null
+  if (web)
+    pushEvent('phase', 'Busqué en la web qué le preocupa a la gente para elegir preguntas', {
+      enlaces: web.enlaces.length,
+    })
+  const suggested = await suggestValores(
+    `${input.proyecto}. ${input.pregunta ?? ''}${web ? ` Lo que se comenta en la web: ${web.texto}` : ''}`,
+    asked,
+  ).catch((error: unknown) => {
+    console.warn('suggestValores failed', String(error).slice(0, 200))
+    return [] as Valor[]
+  })
   const valores = [...asked, ...suggested]
   const calibration =
     input.calibrar !== false && valores.length
@@ -720,8 +735,12 @@ export async function* simulateProject(input: {
   type Person = Omit<Agent, 'id' | 'vecinos' | 'historia' | 'valores' | 'razonamiento' | 'respaldo'>
   let people: Person[]
   let groups: { id: GroupId; nombre: string; censo: ReturnType<typeof summarize> | null }[]
-  let mapa: { manzanas: string[]; etiquetas: { texto: string; x: number; y: number }[] } | null =
-    null
+  type Label = { texto: string; x: number; y: number }
+  let mapa: {
+    centro: { lat: number; lon: number }
+    etiquetas: Label[]
+    etiquetas_todo: Label[]
+  } | null = null
   if (spatial) {
     const result = await spatialPanel(
       input.lat!,
@@ -743,6 +762,13 @@ export async function* simulateProject(input: {
     people = rows.map((row) => ({
       ...describeRow(row),
       grupo: 'comuna' as const,
+      rasgos: {
+        edad: row.edad,
+        sexo: row.sexo,
+        vivienda: null,
+        tenencia: null,
+        transporte: null,
+      } satisfies Rasgos,
       demo: { comuna, sexo: row.sexo, edad: row.edad, nivel: tier(row.nivel_educacional) },
       ubicacion: `Vive en ${comuna}.`,
       x: null,
@@ -908,6 +934,7 @@ export async function* simulateProject(input: {
       fallas: failures,
       valores,
       valores_sugeridos: suggested.length,
+      busqueda_web: web && { consulta: web.consulta, enlaces: web.enlaces },
       agentes_con_valores: agents.filter((a) => a.valores.length > 0).length,
       error_cruce: crossError as string | null,
       explicando,
@@ -961,6 +988,7 @@ export async function* simulateProject(input: {
           orden: decidedAt.get(id) ?? 0,
           grupo: groupName(agents[id].grupo),
           perfil: agents[id].corto,
+          rasgos: agents[id].rasgos,
           ubicacion: agents[id].ubicacion,
           subq: subqInitial.get(id) ?? null,
           respaldo: agents[id].respaldo,
@@ -1045,6 +1073,7 @@ export async function* simulateProject(input: {
       postura: agents[i].historia[0],
       rechazo: answer && options === STANCES ? rejectionOf(answer.probabilities) : null,
       escucho: null,
+      oyo: [],
     })
   })
   explicando = false
@@ -1066,6 +1095,7 @@ export async function* simulateProject(input: {
       return
     }
     const heard: string[][] = agents.map(() => [])
+    const heardFrom: number[][] = agents.map(() => [])
     const answers = await Promise.all(
       agents.map((agent) => {
         if (agent.historia[round - 1] === NO_MOTIVE) return Promise.resolve(null)
@@ -1077,6 +1107,7 @@ export async function* simulateProject(input: {
           rng,
         )
         heard[agent.id] = others.map((j) => agents[j].historia[round - 1])
+        heardFrom[agent.id] = others
         const told = others
           .map((j) => {
             const why = agents[j].razonamiento?.razones[0]
@@ -1118,6 +1149,7 @@ export async function* simulateProject(input: {
         postura: agents[i].historia[round],
         rechazo: answer && options === STANCES ? rejectionOf(answer.probabilities) : null,
         escucho: heardSummary(heard[i], options),
+        oyo: heardFrom[i],
       })
     })
     pushEvent('round_completed', `Ronda ${round} completada`, { ronda: round, fallas: failures })

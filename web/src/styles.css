@@ -4012,92 +4012,8 @@ body * {
   transition: fill 400ms ease;
 }
 
-.map-dot.latest {
-  stroke: var(--ink);
-  stroke-width: 2;
-}
-
-.map-toasts {
-  position: absolute;
-  top: 10px;
-  right: 10px;
-  display: grid;
-  gap: 6px;
-  width: min(15rem, 34%);
-  margin: 0;
-  padding: 0;
-  list-style: none;
-}
-
-.map-toast {
-  display: flex;
-  align-items: flex-start;
-  gap: 8px;
-  width: 100%;
-  padding: 7px 10px;
-  border: 1px solid var(--line);
-  border-radius: 10px;
-  background: color-mix(in srgb, var(--bg) 92%, transparent);
-  box-shadow: 0 4px 14px rgb(0 0 0 / 0.06);
-  font: 0.75rem/1.3 var(--font);
-  text-align: left;
-  cursor: pointer;
-  transition:
-    opacity 220ms ease-out,
-    transform 260ms var(--ease-out);
-
-  @starting-style {
-    opacity: 0;
-    transform: translateY(-6px);
-  }
-}
-
-.map-toast i {
-  flex: none;
-  width: 8px;
-  height: 8px;
-  margin-top: 4px;
-  border-radius: 50%;
-}
-
-.map-toast-text {
-  display: grid;
-  min-width: 0;
-}
-
-.map-toast-text span {
-  overflow: hidden;
-  color: var(--muted);
-  text-overflow: ellipsis;
-  white-space: nowrap;
-}
-
-.map-toasts li:nth-child(2) .map-toast {
-  opacity: 0.8;
-}
-
-.map-toasts li:nth-child(3) .map-toast {
-  opacity: 0.55;
-}
-
 .msg-live {
   justify-self: start;
-}
-
-@media (max-width: 640px) {
-  .map-toasts {
-    position: static;
-    width: auto;
-    margin-top: 8px;
-  }
-}
-
-@media (prefers-reduced-motion: reduce) {
-  .map-toast {
-    @starting-style {
-      transform: none;
-    }
-  }
 }
 
 .scene {
@@ -4224,4 +4140,413 @@ body * {
   margin: 24px 0 0;
   text-align: center;
   font-size: 0.875rem;
+}
+
+.map-tools {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  margin-bottom: 8px;
+}
+
+.seg {
+  display: inline-flex;
+  padding: 2px;
+  border: 1px solid var(--line);
+  border-radius: 999px;
+  background: var(--soft);
+}
+
+.seg button {
+  padding: 4px 10px;
+  border: 0;
+  border-radius: 999px;
+  background: transparent;
+  color: var(--muted);
+  font: 500 0.75rem/1.2 var(--font);
+  cursor: pointer;
+  transition:
+    background 160ms ease,
+    color 160ms ease,
+    transform 160ms var(--ease-out);
+}
+
+.seg button[aria-pressed='true'] {
+  background: var(--bg);
+  color: var(--ink);
+  box-shadow: 0 1px 2px rgb(0 0 0 / 0.08);
+}
+
+.seg button:active {
+  transform: scale(0.97);
+}
+
+.seg .play {
+  min-width: 2rem;
+  color: var(--ink);
+}
+
+.round-timer {
+  position: absolute;
+  width: 0;
+  height: 0;
+  animation: round-timer 3600ms linear;
+}
+
+@keyframes round-timer {
+  to {
+    opacity: 1;
+  }
+}
+
+.map-arc {
+  fill: none;
+  stroke-width: 1.1;
+  stroke-linecap: round;
+  opacity: 0.35;
+  stroke-dasharray: 1;
+  stroke-dashoffset: 1;
+  animation: arc-draw 900ms var(--ease-out) var(--d, 0ms) forwards;
+}
+
+.map-arc.convinced {
+  stroke-width: 2.6;
+  opacity: 1;
+}
+
+@keyframes arc-draw {
+  to {
+    stroke-dashoffset: 0;
+  }
+}
+
+.map-dot.changed {
+  stroke: var(--ink);
+  stroke-width: 2.2;
+}
+
+.map-dot.speaking {
+  stroke: var(--ink);
+  stroke-width: 2.4;
+  animation: dot-speak 1400ms ease-in-out infinite;
+}
+
+@keyframes dot-speak {
+  50% {
+    transform: scale(1.5);
+  }
+}
+
+.map-feed {
+  position: absolute;
+  bottom: 12px;
+  left: 12px;
+  width: min(26rem, calc(100% - 24px));
+  pointer-events: none;
+}
+
+.map-note {
+  display: flex;
+  align-items: flex-start;
+  gap: 10px;
+  width: 100%;
+  padding: 10px 12px;
+  border: 0;
+  border-radius: 12px;
+  background: rgb(18 18 20 / 0.86);
+  backdrop-filter: blur(8px);
+  color: #fafafa;
+  box-shadow: 0 10px 30px rgb(0 0 0 / 0.18);
+  font: 0.8125rem/1.35 var(--font);
+  text-align: left;
+  pointer-events: auto;
+  cursor: pointer;
+  opacity: 0;
+  animation: map-note 7600ms var(--ease-out) both;
+}
+
+@media (hover: hover) and (pointer: fine) {
+  .map-note:hover {
+    animation-play-state: paused;
+  }
+}
+
+@keyframes map-note {
+  0% {
+    opacity: 0;
+    transform: translateY(14px);
+  }
+  5% {
+    opacity: 1;
+    transform: translateY(0);
+  }
+  70% {
+    opacity: 1;
+    transform: translateY(0);
+  }
+  76% {
+    opacity: 0;
+    transform: translateY(6px);
+  }
+  100% {
+    opacity: 0;
+    transform: translateY(6px);
+  }
+}
+
+.map-note-icon {
+  display: grid;
+  flex: none;
+  place-items: center;
+  width: 28px;
+  height: 28px;
+  border-radius: 8px;
+  color: #0a0a0a;
+  font: 700 0.75rem/1 var(--font);
+  font-style: normal;
+}
+
+.map-note-body {
+  display: grid;
+  gap: 3px;
+  min-width: 0;
+}
+
+.map-note-who {
+  color: rgb(250 250 250 / 0.7);
+  font-size: 0.75rem;
+}
+
+.map-note-who b {
+  color: #fafafa;
+}
+
+.map-note q {
+  display: -webkit-box;
+  overflow: hidden;
+  -webkit-box-orient: vertical;
+  -webkit-line-clamp: 2;
+}
+
+.tema-row {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 4px;
+}
+
+.tema {
+  padding: 1px 7px;
+  border-radius: 999px;
+  background: color-mix(in srgb, #6e56cf 14%, transparent);
+  color: #6e56cf;
+  font: 600 0.6875rem/1.5 var(--font);
+}
+
+.map-note .tema {
+  background: rgb(255 255 255 / 0.14);
+  color: #fafafa;
+}
+
+.talk {
+  display: grid;
+  gap: 8px;
+  margin: 10px 0 4px;
+}
+
+.talk p {
+  margin: 0;
+}
+
+.talk-list {
+  display: grid;
+  gap: 4px;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.talk-list button {
+  display: grid;
+  gap: 2px;
+  width: 100%;
+  padding: 7px 10px;
+  border: 1px solid var(--line);
+  border-radius: 10px;
+  background: var(--bg);
+  font: inherit;
+  text-align: left;
+  cursor: pointer;
+}
+
+@media (hover: hover) and (pointer: fine) {
+  .talk-list button:hover {
+    border-color: color-mix(in srgb, var(--ink) 25%, var(--line));
+  }
+}
+
+@media (max-width: 640px) {
+  .map-feed {
+    position: static;
+    width: auto;
+    margin-top: 8px;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .map-arc {
+    animation-duration: 1ms;
+  }
+
+  .map-dot.speaking {
+    animation: none;
+  }
+
+  @keyframes map-note {
+    0%,
+    76%,
+    100% {
+      opacity: 0;
+    }
+    5%,
+    70% {
+      opacity: 1;
+    }
+  }
+}
+
+.breakdown {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(17rem, 1fr));
+  gap: 12px;
+  margin: 12px 0;
+}
+
+.breakdown-card {
+  display: grid;
+  align-content: start;
+  gap: 8px;
+  padding: 12px 14px;
+  border: 1px solid var(--line);
+  border-radius: 14px;
+}
+
+.breakdown-card p {
+  margin: 0;
+}
+
+.theme-bars {
+  display: grid;
+  gap: 6px;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.theme-bars li {
+  display: grid;
+  grid-template-columns: 9.5rem 1fr 2rem;
+  align-items: center;
+  gap: 8px;
+}
+
+.theme-bars .tema {
+  justify-self: start;
+}
+
+.theme-track {
+  display: block;
+  min-width: 12px;
+}
+
+.theme-bars .figure {
+  text-align: right;
+}
+
+.profile-block {
+  display: grid;
+  gap: 4px;
+}
+
+.profile-row {
+  display: grid;
+  grid-template-columns: 8rem 1fr 2rem;
+  align-items: center;
+  gap: 8px;
+}
+
+.profile-row > span:last-child {
+  text-align: right;
+}
+
+fieldset.seg {
+  margin: 0;
+  min-inline-size: 0;
+}
+
+.gen-line {
+  display: block;
+  width: 100%;
+  max-width: 36rem;
+  height: auto;
+  overflow: visible;
+}
+
+.gen-line-grid {
+  stroke: var(--line);
+}
+
+.gen-line-axis {
+  fill: var(--muted);
+  font-size: 8px;
+}
+
+.gen-line-path {
+  fill: none;
+  stroke: currentColor;
+  stroke-width: 2;
+  stroke-linejoin: round;
+  stroke-dasharray: 1;
+  stroke-dashoffset: 1;
+  animation: arc-draw 900ms var(--ease-out) forwards;
+}
+
+.gen-line-dot {
+  fill: var(--bg);
+  stroke: currentColor;
+  stroke-width: 1.6;
+}
+
+.gen-matrix-wrap {
+  overflow-x: auto;
+}
+
+.gen-matrix {
+  border-collapse: separate;
+  border-spacing: 3px;
+  font-size: 0.8125rem;
+}
+
+.gen-matrix th {
+  padding: 4px 8px;
+  color: var(--muted);
+  font-weight: 500;
+  text-align: left;
+  white-space: nowrap;
+}
+
+.gen-matrix td {
+  min-width: 4.5rem;
+  padding: 6px 8px;
+  border-radius: 6px;
+  background: color-mix(in srgb, var(--tone) var(--heat), var(--soft));
+  font-variant-numeric: tabular-nums;
+  text-align: right;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .gen-line-path {
+    animation-duration: 1ms;
+  }
 }

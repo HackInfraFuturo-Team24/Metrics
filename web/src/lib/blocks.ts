@@ -54,6 +54,50 @@ export const bloque = z.discriminatedUnion('tipo', [
       .min(1)
       .max(3),
   }),
+  z.object({
+    tipo: z.literal('dona'),
+    titulo: z.string(),
+    unidad: z.enum(['%', 'personas', 'otro']),
+    items: z
+      .array(z.object({ etiqueta: z.string(), valor: z.number() }))
+      .min(2)
+      .max(6)
+      .describe('Partes de un mismo total, ej. posturas de los agentes'),
+    fuente,
+    simulado,
+  }),
+  z.object({
+    tipo: z.literal('linea'),
+    titulo: z.string(),
+    unidad: z.enum(['%', 'personas', 'pesos', 'otro']),
+    series: z
+      .array(
+        z.object({
+          nombre: z.string(),
+          puntos: z
+            .array(z.object({ x: z.string().describe('Año, ronda o etapa'), y: z.number() }))
+            .min(2)
+            .max(12),
+        }),
+      )
+      .min(1)
+      .max(3)
+      .describe('Cómo cambia algo en el tiempo o entre rondas'),
+    fuente,
+    simulado,
+  }),
+  z.object({
+    tipo: z.literal('matriz'),
+    titulo: z.string(),
+    unidad: z.enum(['%', 'personas', 'otro']),
+    filas: z.array(z.string()).min(2).max(6).describe('Ej. anillos o grupos de edad'),
+    columnas: z.array(z.string()).min(2).max(6).describe('Ej. posturas'),
+    valores: z
+      .array(z.array(z.number()))
+      .describe('Una fila por cada fila, con un valor por columna, en el mismo orden'),
+    fuente,
+    simulado,
+  }),
   z.object({ tipo: z.literal('comparacion'), izquierda: lado, derecha: lado }),
   z.object({
     tipo: z.literal('pasos'),
@@ -151,6 +195,39 @@ export function groundBlocks(bloques: Bloque[], evidence: Evidence) {
           (i) => `${i.etiqueta}: ${i.valor}`,
         )
         return items.length >= 2 ? [{ ...b, items }] : []
+      }
+      case 'dona': {
+        const items = keep(
+          b.items,
+          (i) => figureOk(i.valor, evidence) && proseOk(i.etiqueta, evidence),
+          (i) => `${i.etiqueta}: ${i.valor}`,
+        )
+        return items.length >= 2 ? [{ ...b, items }] : []
+      }
+      case 'linea': {
+        const series = b.series
+          .map((serie) => ({
+            ...serie,
+            puntos: keep(
+              serie.puntos,
+              (p) => figureOk(p.y, evidence) && proseOk(p.x, evidence),
+              (p) => `${serie.nombre} ${p.x}: ${p.y}`,
+            ),
+          }))
+          .filter((serie) => serie.puntos.length >= 2)
+        return series.length ? [{ ...b, series }] : []
+      }
+      case 'matriz': {
+        // A table with a hole misleads, so one unseen cell drops the whole matrix.
+        const shaped =
+          b.valores.length === b.filas.length &&
+          b.valores.every((row) => row.length === b.columnas.length)
+        const ok =
+          shaped &&
+          b.valores.flat().every((v) => v === 0 || figureOk(v, evidence)) &&
+          [...b.filas, ...b.columnas].every((l) => proseOk(l, evidence))
+        if (!ok) descartadas.push(`matriz «${b.titulo}»`)
+        return ok ? [b] : []
       }
       case 'citas': {
         const items = keep(

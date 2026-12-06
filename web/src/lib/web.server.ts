@@ -25,6 +25,32 @@ async function firecrawl<T>(path: string, body: unknown): Promise<T> {
 
 type SearchItem = { url: string; title?: string; description?: string; snippet?: string }
 
+// What people worry about with a project, from search snippets; it only steers which survey questions are picked.
+export async function webConcerns(query: string) {
+  if (!process.env.FIRECRAWL_API_KEY) return null
+  try {
+    const result = await firecrawl<{ data?: { web?: SearchItem[] } }>('/search', {
+      query,
+      limit: 6,
+      country: 'CL',
+      sources: [{ type: 'web' }],
+    })
+    const items = result.data?.web ?? []
+    if (!items.length) return null
+    return {
+      consulta: query,
+      enlaces: items.map((item) => item.url),
+      texto: items
+        .map((item) => `${item.title ?? ''}. ${item.description ?? item.snippet ?? ''}`)
+        .join(' ')
+        .slice(0, 2000),
+    }
+  } catch (error) {
+    console.warn('webConcerns failed', String(error).slice(0, 200))
+    return null
+  }
+}
+
 export const webTools = {
   buscarWeb: tool({
     description:

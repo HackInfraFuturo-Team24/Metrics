@@ -2,6 +2,7 @@ import { anthropic } from '@ai-sdk/anthropic'
 import { Output, streamText } from 'ai'
 import { z } from 'zod'
 import { check, type Draft, type Effect, effectOf, type Fact, fold, NO_BACKING } from './grounding'
+import { type Tema, TEMA_HINT, TEMAS } from './themes'
 
 export type { Effect, Fact }
 
@@ -13,6 +14,7 @@ export type Reasoning = {
   hechos: string[]
   respaldo_idx: number[]
   cambiaria_si: string
+  temas: Tema[]
   intentos: number
   rechazo: string | null
   detalle: string | null
@@ -171,11 +173,15 @@ Alternativas: ${input.opciones.join(' | ')}`
       .string()
       .optional()
       .describe('Qué tendría que pasar para que cambies de postura, en una oración'),
+    temas: z
+      .array(z.enum(TEMAS))
+      .describe(`Uno o dos temas de tu vida que pesan en tus razones: ${TEMA_HINT}`),
   })
 
   // Every answer passes the deterministic rules in grounding.ts and then a skeptical reviewer; a rejected answer is
   // retried with the reason, and one that never passes is returned with rechazo set so it is not counted.
   let last: Draft | null = null
+  let temas: Tema[] = []
   let problem: string | null = null
   let feedback: string | null = null
   let attempts = 0
@@ -217,6 +223,7 @@ Alternativas: ${input.opciones.join(' | ')}`
         respaldo: output.respaldo.filter((i) => i >= 0 && i < input.hechos.length),
         cambiaria_si: output.cambiaria_si ?? '',
       }
+      temas = output.temas.slice(0, 2)
       problem = check(last, input.hechos, input.exigirRespaldo)
       feedback = problem
       // An honest «nothing backs me» is final: retrying would only push the model to invent backing.
@@ -256,6 +263,7 @@ Alternativas: ${input.opciones.join(' | ')}`
   if (!last) return null
   return {
     ...last,
+    temas,
     hechos: last.hechos.map((i) => input.hechos[i].texto),
     respaldo_idx: last.respaldo,
     intentos: attempts,

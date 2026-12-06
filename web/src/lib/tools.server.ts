@@ -229,7 +229,14 @@ export const tools = {
           group by encuesta, variable, pregunta
           limit 12`,
       )
-      return { texto, preguntas }
+      return preguntas.length
+        ? { texto, preguntas }
+        : {
+            texto,
+            preguntas,
+            siguiente:
+              'Sin preguntas con esas palabras. Llama a buscarWeb sobre qué le preocupa a la gente con este proyecto y vuelve a buscarPreguntas con esos temas (ej. ruido, seguridad, precio, tráfico) antes de simular.',
+          }
     },
   }),
 
@@ -758,7 +765,7 @@ export const tools = {
 
   mostrar: tool({
     description:
-      'Muestra en la respuesta tarjetas visuales armadas con piezas fijas: cifras clave, barras, citas de agentes, una comparación de dos escenarios o pasos a seguir. Solo con cifras que aparecen en resultados de herramientas de este chat o en la pregunta, y citas copiadas tal cual de las razones de los agentes: lo que no aparezca se descarta. No repitas las barras ni el mapa que ya muestran simularProyecto o distribucionRespuestas.',
+      'Muestra en la respuesta tarjetas visuales armadas con piezas fijas: cifras clave, barras, una dona (partes de un total), una línea (cambio en el tiempo o entre rondas), una matriz (cruce de dos variables, ej. postura por anillo o por edad), citas de agentes, una comparación de dos escenarios o pasos a seguir. Elige el gráfico que mejor cuente el caso y combina dos o tres. Solo con cifras que aparecen en resultados de herramientas de este chat o en la pregunta, y citas copiadas tal cual de las razones de los agentes: lo que no aparezca se descarta. No repitas las barras ni el mapa que ya muestran simularProyecto o distribucionRespuestas.',
     inputSchema: z.object({
       titulo: z.string().optional(),
       bloques: z.array(bloque).min(1).max(4),

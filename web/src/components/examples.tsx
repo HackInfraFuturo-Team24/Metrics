@@ -3,6 +3,7 @@ import type { Category, Suggestion } from '#/lib/suggestions'
 import { type Glyph, Icon } from './icons'
 
 const GROUPS: { id: Category; title: string; glyph: Glyph }[] = [
+  { id: 'listos', title: 'Casos listos', glyph: 'spark' },
   { id: 'simular', title: 'Simular un cambio', glyph: 'agents' },
   { id: 'gente', title: 'Lo que dice la gente', glyph: 'chart' },
   { id: 'territorio', title: 'Territorio y entorno', glyph: 'pin' },
@@ -17,7 +18,7 @@ export function Examples({
 }: {
   suggestions: Suggestion[]
   disabled: boolean
-  onPick: (prompt: string) => void
+  onPick: (suggestion: Suggestion) => void
 }) {
   const groups = GROUPS.filter((g) => suggestions.some((s) => s.category === g.id))
   const [active, setActive] = useState<Category>(groups[0]?.id ?? 'simular')
@@ -50,7 +51,7 @@ export function Examples({
                 type="button"
                 className="example"
                 disabled={disabled}
-                onClick={() => onPick(s.prompt)}
+                onClick={() => onPick(s)}
               >
                 <Icon name={group.glyph} />
                 <span className="example-text">

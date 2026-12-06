@@ -20,7 +20,9 @@ import { Models, Stack } from '#/components/models'
 import { authClient } from '#/lib/auth-client'
 import type { ChatMessage } from '#/lib/chat-types'
 import { getViewer } from '#/lib/session'
-import { getHome } from '#/lib/suggestions'
+import { DEMOS } from '#/lib/demos'
+import { getSharedChat } from '#/lib/share'
+import { getHome, type Suggestion } from '#/lib/suggestions'
 
 export const Route = createFileRoute('/')({
   beforeLoad: async () => ({ viewer: await getViewer() }),
@@ -35,7 +37,7 @@ function Home() {
   const home = Route.useLoaderData()
   const { viewer } = Route.useRouteContext()
   const [hitl, setHitl] = useState(true)
-  const { messages, sendMessage, stop, addToolApprovalResponse, status, error } =
+  const { messages, setMessages, sendMessage, stop, addToolApprovalResponse, status, error } =
     useChat<ChatMessage>({
       transport: new DefaultChatTransport({ api: '/api/chat' }),
       sendAutomaticallyWhen: lastAssistantMessageIsCompleteWithApprovalResponses,
@@ -69,6 +71,20 @@ function Home() {
     follow.current = true
     toBottom()
     void sendMessage({ text, files }, { body: { hitl } })
+  }
+
+  const [opening, setOpening] = useState(false)
+  const pick = (s: Suggestion) => {
+    if (!s.demo) return send(s.prompt)
+    setOpening(true)
+    void getSharedChat({ data: { id: s.demo } })
+      .then((raw) => {
+        const saved = raw ? (JSON.parse(raw) as { messages: ChatMessage[] }) : null
+        if (saved?.messages.length) setMessages(saved.messages)
+        else send(s.prompt)
+      })
+      .catch(() => send(s.prompt))
+      .finally(() => setOpening(false))
   }
 
   const lastAssistant = messages.filter((m) => m.role === 'assistant').at(-1)
@@ -121,7 +137,11 @@ function Home() {
               Pregunta por un proyecto en tu comuna. El asistente consulta las encuestas y los datos
               territoriales cargados y responde con tablas, gráficos y la fuente de cada dato.
             </p>
-            <Examples suggestions={home.suggestions} disabled={busy} onPick={send} />
+            <Examples
+              suggestions={[...DEMOS.filter((d) => d.demo), ...home.suggestions]}
+              disabled={busy || opening}
+              onPick={pick}
+            />
             <p className="status">
               <span className={home.connected ? 'dot' : 'dot dot-error'} />
               {home.connected ? (

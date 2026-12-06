@@ -1,4 +1,4 @@
-import { useId, useState } from 'react'
+import { useState } from 'react'
 import { DonutChart } from '#/components/agentic/donut-chart'
 import { ErrorNotice } from '#/components/agentic/error-notice'
 import { FilterChips } from '#/components/agentic/filter-chips'
@@ -6,6 +6,9 @@ import { GroupedBar } from '#/components/agentic/grouped-bar'
 import { SimulationInsights } from '#/components/agentic/simulation-insights'
 import { SurveyBadge } from '#/components/agentic/survey-badge'
 import type { ToolOutput } from '#/lib/chat-types'
+import { SimBreakdown } from '../generative/sim-breakdown'
+import { SimMap } from '../generative/sim-map'
+import { TEMA_LABEL, temasOf } from '#/lib/themes'
 import { Icon } from '../icons'
 import { InspectorButton, useInspector } from '../inspector'
 
@@ -396,176 +399,6 @@ function StanceBar({
   )
 }
 
-const PX_PER_M = 0.132
-const toMap = (x: number, y: number) => {
-  const d = Math.hypot(x, y)
-  const r = d <= 1000 ? d * PX_PER_M : 132 + Math.min(Math.log(d / 1000) / Math.log(6), 1) * 30
-  const k = d ? r / d : 0
-  return [x * k, -y * k] as const
-}
-
-type Toast = { id: number; quien: string; donde: string; postura: string }
-
-const NEAR_RADIUS = 300 * PX_PER_M
-const FAR_RADIUS = 132
-
-// A ring takes the color of the stance that leads in it; the tint grows toward the arc so the ring reads as an area.
-function RingTint({
-  id,
-  color,
-  inner,
-  outer,
-}: {
-  id: string
-  color: string
-  inner: number
-  outer: number
-}) {
-  return (
-    <>
-      <radialGradient id={id} gradientUnits="userSpaceOnUse" cx="0" cy="0" r={outer}>
-        <stop offset={inner / outer} stopColor={color} stopOpacity="0.04" />
-        <stop offset="0.82" stopColor={color} stopOpacity="0.12" />
-        <stop offset="1" stopColor={color} stopOpacity="0.24" />
-      </radialGradient>
-      <path
-        className="map-tint"
-        fill={`url(#${id})`}
-        fillRule="evenodd"
-        d={`M${outer},0a${outer},${outer} 0 1,0 ${-2 * outer},0a${outer},${outer} 0 1,0 ${2 * outer},0z${
-          inner
-            ? `M${inner},0a${inner},${inner} 0 1,0 ${-2 * inner},0a${inner},${inner} 0 1,0 ${2 * inner},0z`
-            : ''
-        }`}
-      />
-    </>
-  )
-}
-
-function ProjectMap({
-  puntos,
-  mapa,
-  options,
-  selected,
-  onSelect,
-  tints,
-  toasts,
-}: Pick<Simulation, 'puntos' | 'mapa'> & {
-  options: string[]
-  selected: number | null
-  onSelect: (id: number) => void
-  tints: { near: string | null; far: string | null }
-  toasts: Toast[]
-}) {
-  const uid = useId().replace(/[^a-zA-Z0-9]/g, '')
-  const latest = toasts[0]?.id ?? null
-  return (
-    <figure className="sim-map">
-      <div className="sim-map-frame">
-        <svg
-          viewBox="-250 -170 640 340"
-          role="img"
-          aria-label="Mapa referencial de posturas por distancia"
-        >
-          <defs>
-            <clipPath id={`${uid}clip`}>
-              <rect x="-250" y="-170" width="640" height="340" rx="18" />
-            </clipPath>
-          </defs>
-          <g clipPath={`url(#${uid}clip)`}>
-            <rect x="-250" y="-170" width="640" height="340" className="map-ground" />
-            <g className="map-blocks" transform={`scale(${PX_PER_M})`}>
-              {mapa?.manzanas.map((d, i) => (
-                <path key={i} d={d} />
-              ))}
-            </g>
-            {tints.far && (
-              <RingTint id={`${uid}far`} color={tints.far} inner={NEAR_RADIUS} outer={FAR_RADIUS} />
-            )}
-            {tints.near && (
-              <RingTint id={`${uid}near`} color={tints.near} inner={0} outer={NEAR_RADIUS} />
-            )}
-            <circle className="map-ring far" r={FAR_RADIUS} />
-            <circle className="map-ring" r={NEAR_RADIUS} />
-            <text className="map-label" x="4" y={-NEAR_RADIUS - 3}>
-              300 m
-            </text>
-            <text className="map-label" x="4" y={-135}>
-              1 km
-            </text>
-            {mapa?.etiquetas.map((e) => {
-              const [x, y] = toMap(e.x, e.y)
-              return (
-                <text key={e.texto} className="map-place" x={x} y={y} textAnchor="middle">
-                  {e.texto}
-                </text>
-              )
-            })}
-            {puntos.map((p) => {
-              const [x, y] = toMap(p.x, p.y)
-              const ready = p.postura !== null
-              const label = `${p.postura ?? 'Sin responder'} · ${Math.round(Math.hypot(p.x, p.y))} m`
-              return p.explicado ? (
-                <circle
-                  key={p.id}
-                  className={`map-dot explained${selected === p.id ? ' selected' : ''}${latest === p.id ? ' latest' : ''}`}
-                  data-ready={ready || undefined}
-                  cx={x}
-                  cy={y}
-                  r="4.6"
-                  style={{ fill: colorFor(p.postura, options) }}
-                  aria-hidden="true"
-                  onClick={() => onSelect(p.id)}
-                />
-              ) : (
-                <circle
-                  key={p.id}
-                  className="map-dot"
-                  data-ready={ready || undefined}
-                  cx={x}
-                  cy={y}
-                  r="3"
-                  style={{ fill: colorFor(p.postura, options) }}
-                >
-                  <title>{label}</title>
-                </circle>
-              )
-            })}
-            <rect className="map-site" x="-7" y="-7" width="14" height="14" rx="3" />
-          </g>
-        </svg>
-        {toasts.length > 0 && (
-          <ol className="map-toasts" aria-live="polite" aria-label="Últimas posturas">
-            {toasts.map((t) => (
-              <li key={t.id}>
-                <button
-                  type="button"
-                  className="map-toast"
-                  aria-label={`${t.postura}: ${t.quien}, ${t.donde}. Ver sus razones`}
-                  onClick={() => onSelect(t.id)}
-                >
-                  <i style={{ background: paint(t.postura, options) }} aria-hidden="true" />
-                  <span className="map-toast-text">
-                    <b>{t.postura}</b>
-                    <span>
-                      {t.quien} · {t.donde}
-                    </span>
-                  </span>
-                </button>
-              </li>
-            ))}
-          </ol>
-        )}
-      </div>
-      <figcaption className="muted small">
-        Manzanas reales del censo hasta 1 km, a escala; más allá los puntos se juntan en el borde.
-        El color de cada anillo es la postura que más se repite en él. Los puntos con borde explican
-        su postura: tócalos.
-      </figcaption>
-    </figure>
-  )
-}
-
 const topOption = (d: Record<string, number> | undefined) =>
   d
     ? Object.entries(d).reduce<[string, number] | undefined>(
@@ -638,6 +471,20 @@ const EFFECT: Record<string, string> = {
   mixto: 'le afecta en ambos sentidos',
 }
 
+function Temas({ r }: { r: Explained['razonamiento'] }) {
+  const temas = temasOf(r)
+  if (!temas.length) return null
+  return (
+    <span className="tema-row">
+      {temas.map((t) => (
+        <span key={t} className="tema">
+          {TEMA_LABEL[t]}
+        </span>
+      ))}
+    </span>
+  )
+}
+
 function AgentCard({ agent, options }: { agent: Explained; options: string[] }) {
   const r = agent.razonamiento
   const stance = counted(agent)
@@ -662,6 +509,7 @@ function AgentCard({ agent, options }: { agent: Explained; options: string[] }) 
         </span>
         {r.efecto && !r.rechazo && <span className="muted small">{EFFECT[r.efecto]}</span>}
       </div>
+      <Temas r={r} />
       {r.motivo && <p className="agent-motive">{r.motivo}</p>}
       {r.rechazo && (
         <p className="agent-filter small">
@@ -962,6 +810,7 @@ function ExplainedList({ output }: { output: Simulation }) {
                   <b style={{ color: colorFor(counted(e), output.opciones) }}>●</b> {counted(e)}:{' '}
                   {e.razonamiento.razones[0]}
                 </span>
+                <Temas r={e.razonamiento} />
               </button>
             </li>
           ))}
@@ -1042,6 +891,22 @@ function Method({ output }: { output: Simulation }) {
           </ul>
         </>
       )}
+      {output.busqueda_web && (
+        <p>
+          <b>Búsqueda web:</b> faltaban preguntas de encuesta, así que la simulación buscó «
+          {output.busqueda_web.consulta}» y usó lo que se comenta solo para elegir preguntas, no
+          como dato ({output.busqueda_web.enlaces.length} enlaces:{' '}
+          {output.busqueda_web.enlaces.slice(0, 3).map((url, i) => (
+            <span key={url}>
+              {i > 0 ? ', ' : ''}
+              <a href={url} target="_blank" rel="noreferrer">
+                {new URL(url).hostname.replace(/^www\./, '')}
+              </a>
+            </span>
+          ))}
+          ).
+        </p>
+      )}
       <p>
         Cada agente decide con Haiku y su postura cuenta solo si cita una respuesta real de su
         persona parecida y pasa el filtro de sentido común; si no, queda «Sin respaldo». SubQ da una
@@ -1056,7 +921,7 @@ function Method({ output }: { output: Simulation }) {
 export function ProjectSimulationView({ output }: { output: ToolOutput<'simularProyecto'> }) {
   const { open } = useInspector()
   if (output.error !== null) return <ErrorNotice raw={output.error} context="sim" />
-  const { grupos, puntos, explicados, referencias, opciones } = output
+  const { grupos, explicados, referencias, opciones } = output
   const done = output.fase === 'lista'
   const conversed = output.rondasTotal > 0 && output.ronda > 0
   const overall = output.rondas[0]?.distribucion
@@ -1120,31 +985,10 @@ export function ProjectSimulationView({ output }: { output: ToolOutput<'simularP
         telemetria={output.telemetria}
       />
       {output.espacial ? (
-        <ProjectMap
-          puntos={puntos}
-          mapa={output.mapa}
-          options={opciones}
-          selected={null}
+        <SimMap
+          output={output}
           onSelect={openAgent}
           tints={{ near: ringColor(output, 'Al frente'), far: ringColor(output, 'El barrio') }}
-          toasts={
-            output.explicando
-              ? output.explicados
-                  .filter((e) => (e.orden ?? 0) > 0)
-                  .reduce<Explained[]>((top, e) => {
-                    const at = top.findIndex((x) => (x.orden ?? 0) < (e.orden ?? 0))
-                    return (
-                      at < 0 ? [...top, e] : [...top.slice(0, at), e, ...top.slice(at)]
-                    ).slice(0, 3)
-                  }, [])
-                  .map((e) => ({
-                    id: e.id,
-                    quien: e.perfil,
-                    donde: e.grupo.split(' · ')[0],
-                    postura: counted(e),
-                  }))
-              : []
-          }
         />
       ) : done && overall && opciones.length >= 2 && opciones.length <= 6 ? (
         <DonutChart
@@ -1186,6 +1030,7 @@ export function ProjectSimulationView({ output }: { output: ToolOutput<'simularP
           )
         })}
       </div>
+      {done && explicados.length >= 6 && <SimBreakdown output={output} />}
       <p className="legend-row small">
         {opciones.map((stance) => (
           <span key={stance} data-empty={(overall?.[stance] ?? 0) === 0 || undefined}>

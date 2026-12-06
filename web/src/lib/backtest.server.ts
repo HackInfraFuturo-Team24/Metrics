@@ -275,6 +275,8 @@ export async function* backtest(
         pregunta: c.pregunta,
         opciones: c.opciones,
         calibrar: false,
+        // A backtest replays a past vote: the web could hand it the real result.
+        buscarWeb: false,
         signal: options?.signal,
       })) {
         if (options?.signal?.aborted) break
