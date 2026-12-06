@@ -1,0 +1,535 @@
+{
+  "suite": "encuestas-fidelidad",
+  "modelo": "inkling-2-mini",
+  "fecha": "2026-12-06T11:57:53.085Z",
+  "descripcion": "Fidelidad de personas: Velum responde preguntas cerradas de encuestas reales como cada persona encuestada (perfil demográfico real) y se compara con lo que esa persona respondió. SubQ Snap en los mismos ítems como referencia.",
+  "args": {
+    "personas": "150",
+    "preguntas": "8"
+  },
+  "segundos": 4250,
+  "resumen": {
+    "items": 7200,
+    "respondidos": 7188,
+    "fallidos": 12,
+    "temperatura_ajustada_en_mitad_par": 6,
+    "nota": "acierto = la opción más probable coincide con la respuesta real; tvd_media = distancia entre la distribución simulada y la real por pregunta (0 a 1, menor es mejor); marginal_poblacional usa las respuestas de las otras personas de la muestra (techo práctico sin perfil).",
+    "total_mitad_impar": {
+      "uniforme": {
+        "n": 3513,
+        "log_loss": 1.5855,
+        "acierto": 0.3054,
+        "brier": 0.7649,
+        "ece": 0.0789,
+        "preguntas": 40,
+        "tvd_media": 0.5633,
+        "linea_base_mayoria": 0.5372
+      },
+      "marginal_poblacional": {
+        "n": 3513,
+        "log_loss": 1.2278,
+        "acierto": 0.4927,
+        "brier": 0.6095,
+        "ece": 0.0366,
+        "preguntas": 40,
+        "tvd_media": 0.1487,
+        "linea_base_mayoria": 0.5372
+      },
+      "velum_T1": {
+        "n": 3513,
+        "log_loss": 3.4311,
+        "acierto": 0.3982,
+        "brier": 0.9929,
+        "ece": 0.4476,
+        "preguntas": 40,
+        "tvd_media": 0.5143,
+        "linea_base_mayoria": 0.5372
+      },
+      "velum_T5": {
+        "n": 3513,
+        "log_loss": 1.4141,
+        "acierto": 0.3982,
+        "brier": 0.7067,
+        "ece": 0.0987,
+        "preguntas": 40,
+        "tvd_media": 0.4058,
+        "linea_base_mayoria": 0.5372
+      },
+      "velum_T6_ajustada": {
+        "n": 3513,
+        "log_loss": 1.3972,
+        "acierto": 0.3982,
+        "brier": 0.6965,
+        "ece": 0.0592,
+        "preguntas": 40,
+        "tvd_media": 0.4123,
+        "linea_base_mayoria": 0.5372
+      },
+      "subq": {
+        "n": 3513,
+        "log_loss": 1.296,
+        "acierto": 0.4956,
+        "brier": 0.6306,
+        "ece": 0.0387,
+        "preguntas": 40,
+        "tvd_media": 0.3964,
+        "linea_base_mayoria": 0.5372
+      }
+    },
+    "total": {
+      "uniforme": {
+        "n": 7188,
+        "log_loss": 1.5137,
+        "acierto": 0.3346,
+        "brier": 0.7477,
+        "ece": 0.0829,
+        "preguntas": 105,
+        "tvd_media": 0.4789,
+        "linea_base_mayoria": 0.5817
+      },
+      "marginal_poblacional": {
+        "n": 7188,
+        "log_loss": 1.117,
+        "acierto": 0.546,
+        "brier": 0.5602,
+        "ece": 0.0331,
+        "preguntas": 105,
+        "tvd_media": 0.0971,
+        "linea_base_mayoria": 0.5817
+      },
+      "velum_T1": {
+        "n": 7188,
+        "log_loss": 3.2047,
+        "acierto": 0.4175,
+        "brier": 0.9573,
+        "ece": 0.4289,
+        "preguntas": 105,
+        "tvd_media": 0.4093,
+        "linea_base_mayoria": 0.5817
+      },
+      "velum_T5": {
+        "n": 7188,
+        "log_loss": 1.3509,
+        "acierto": 0.4175,
+        "brier": 0.6886,
+        "ece": 0.0887,
+        "preguntas": 105,
+        "tvd_media": 0.3388,
+        "linea_base_mayoria": 0.5817
+      },
+      "velum_T6_ajustada": {
+        "n": 7188,
+        "log_loss": 1.3353,
+        "acierto": 0.4175,
+        "brier": 0.6797,
+        "ece": 0.0484,
+        "preguntas": 105,
+        "tvd_media": 0.3465,
+        "linea_base_mayoria": 0.5817
+      },
+      "subq": {
+        "n": 7188,
+        "log_loss": 1.227,
+        "acierto": 0.5134,
+        "brier": 0.6064,
+        "ece": 0.0288,
+        "preguntas": 105,
+        "tvd_media": 0.3142,
+        "linea_base_mayoria": 0.5817
+      }
+    },
+    "por_encuesta": {
+      "CEP": {
+        "uniforme": {
+          "n": 1200,
+          "log_loss": 1.6463,
+          "acierto": 0.1725,
+          "brier": 0.7927,
+          "ece": 0.052,
+          "preguntas": 9,
+          "tvd_media": 0.4497,
+          "linea_base_mayoria": 0.5581
+        },
+        "marginal_poblacional": {
+          "n": 1200,
+          "log_loss": 1.4542,
+          "acierto": 0.4083,
+          "brier": 0.7028,
+          "ece": 0.062,
+          "preguntas": 9,
+          "tvd_media": 0.144,
+          "linea_base_mayoria": 0.5581
+        },
+        "velum_T1": {
+          "n": 1200,
+          "log_loss": 3.6165,
+          "acierto": 0.37,
+          "brier": 1.0048,
+          "ece": 0.4311,
+          "preguntas": 9,
+          "tvd_media": 0.46,
+          "linea_base_mayoria": 0.5581
+        },
+        "velum_T5": {
+          "n": 1200,
+          "log_loss": 1.5827,
+          "acierto": 0.37,
+          "brier": 0.7581,
+          "ece": 0.0636,
+          "preguntas": 9,
+          "tvd_media": 0.3676,
+          "linea_base_mayoria": 0.5581
+        },
+        "velum_T6_ajustada": {
+          "n": 1200,
+          "log_loss": 1.5579,
+          "acierto": 0.37,
+          "brier": 0.7508,
+          "ece": 0.0437,
+          "preguntas": 9,
+          "tvd_media": 0.3742,
+          "linea_base_mayoria": 0.5581
+        },
+        "subq": {
+          "n": 1200,
+          "log_loss": 1.5209,
+          "acierto": 0.3817,
+          "brier": 0.7312,
+          "ece": 0.0537,
+          "preguntas": 9,
+          "tvd_media": 0.3711,
+          "linea_base_mayoria": 0.5581
+        }
+      },
+      "ENMA": {
+        "uniforme": {
+          "n": 1196,
+          "log_loss": 1.5757,
+          "acierto": 0.3512,
+          "brier": 0.7671,
+          "ece": 0.1626,
+          "preguntas": 20,
+          "tvd_media": 0.5131,
+          "linea_base_mayoria": 0.5853
+        },
+        "marginal_poblacional": {
+          "n": 1196,
+          "log_loss": 1.1306,
+          "acierto": 0.5234,
+          "brier": 0.5753,
+          "ece": 0.0365,
+          "preguntas": 20,
+          "tvd_media": 0.1474,
+          "linea_base_mayoria": 0.5853
+        },
+        "velum_T1": {
+          "n": 1196,
+          "log_loss": 3.3316,
+          "acierto": 0.4298,
+          "brier": 0.9807,
+          "ece": 0.4504,
+          "preguntas": 20,
+          "tvd_media": 0.3485,
+          "linea_base_mayoria": 0.5853
+        },
+        "velum_T5": {
+          "n": 1196,
+          "log_loss": 1.3407,
+          "acierto": 0.4298,
+          "brier": 0.6899,
+          "ece": 0.102,
+          "preguntas": 20,
+          "tvd_media": 0.2754,
+          "linea_base_mayoria": 0.5853
+        },
+        "velum_T6_ajustada": {
+          "n": 1196,
+          "log_loss": 1.3271,
+          "acierto": 0.4298,
+          "brier": 0.6796,
+          "ece": 0.0722,
+          "preguntas": 20,
+          "tvd_media": 0.2911,
+          "linea_base_mayoria": 0.5853
+        },
+        "subq": {
+          "n": 1196,
+          "log_loss": 1.291,
+          "acierto": 0.4724,
+          "brier": 0.6401,
+          "ece": 0.0469,
+          "preguntas": 20,
+          "tvd_media": 0.3394,
+          "linea_base_mayoria": 0.5853
+        }
+      },
+      "ENUSC": {
+        "uniforme": {
+          "n": 1192,
+          "log_loss": 1.9809,
+          "acierto": 0.302,
+          "brier": 0.8557,
+          "ece": 0.1577,
+          "preguntas": 41,
+          "tvd_media": 0.5456,
+          "linea_base_mayoria": 0.5233
+        },
+        "marginal_poblacional": {
+          "n": 1192,
+          "log_loss": 1.2863,
+          "acierto": 0.4782,
+          "brier": 0.6336,
+          "ece": 0.0859,
+          "preguntas": 41,
+          "tvd_media": 0.1117,
+          "linea_base_mayoria": 0.5233
+        },
+        "velum_T1": {
+          "n": 1192,
+          "log_loss": 4.838,
+          "acierto": 0.3666,
+          "brier": 1.1398,
+          "ece": 0.5448,
+          "preguntas": 41,
+          "tvd_media": 0.495,
+          "linea_base_mayoria": 0.5233
+        },
+        "velum_T5": {
+          "n": 1192,
+          "log_loss": 1.6951,
+          "acierto": 0.3666,
+          "brier": 0.7828,
+          "ece": 0.126,
+          "preguntas": 41,
+          "tvd_media": 0.3801,
+          "linea_base_mayoria": 0.5233
+        },
+        "velum_T6_ajustada": {
+          "n": 1192,
+          "log_loss": 1.6729,
+          "acierto": 0.3666,
+          "brier": 0.7665,
+          "ece": 0.0632,
+          "preguntas": 41,
+          "tvd_media": 0.388,
+          "linea_base_mayoria": 0.5233
+        },
+        "subq": {
+          "n": 1192,
+          "log_loss": 1.6246,
+          "acierto": 0.4379,
+          "brier": 0.723,
+          "ece": 0.0604,
+          "preguntas": 41,
+          "tvd_media": 0.3913,
+          "linea_base_mayoria": 0.5233
+        }
+      },
+      "INJUV": {
+        "uniforme": {
+          "n": 1200,
+          "log_loss": 1.5159,
+          "acierto": 0.2808,
+          "brier": 0.7507,
+          "ece": 0.1299,
+          "preguntas": 0,
+          "tvd_media": null,
+          "linea_base_mayoria": null
+        },
+        "marginal_poblacional": {
+          "n": 1200,
+          "log_loss": 1.0491,
+          "acierto": 0.6342,
+          "brier": 0.4995,
+          "ece": 0.0984,
+          "preguntas": 0,
+          "tvd_media": null,
+          "linea_base_mayoria": null
+        },
+        "velum_T1": {
+          "n": 1200,
+          "log_loss": 2.4624,
+          "acierto": 0.3308,
+          "brier": 0.9768,
+          "ece": 0.4285,
+          "preguntas": 0,
+          "tvd_media": null,
+          "linea_base_mayoria": null
+        },
+        "velum_T5": {
+          "n": 1200,
+          "log_loss": 1.3335,
+          "acierto": 0.3308,
+          "brier": 0.6965,
+          "ece": 0.1175,
+          "preguntas": 0,
+          "tvd_media": null,
+          "linea_base_mayoria": null
+        },
+        "velum_T6_ajustada": {
+          "n": 1200,
+          "log_loss": 1.3331,
+          "acierto": 0.3308,
+          "brier": 0.6904,
+          "ece": 0.0908,
+          "preguntas": 0,
+          "tvd_media": null,
+          "linea_base_mayoria": null
+        },
+        "subq": {
+          "n": 1200,
+          "log_loss": 1.1789,
+          "acierto": 0.54,
+          "brier": 0.5995,
+          "ece": 0.0942,
+          "preguntas": 0,
+          "tvd_media": null,
+          "linea_base_mayoria": null
+        }
+      },
+      "EBS": {
+        "uniforme": {
+          "n": 1200,
+          "log_loss": 1.0808,
+          "acierto": 0.3642,
+          "brier": 0.6304,
+          "ece": 0.0854,
+          "preguntas": 0,
+          "tvd_media": null,
+          "linea_base_mayoria": null
+        },
+        "marginal_poblacional": {
+          "n": 1200,
+          "log_loss": 0.8963,
+          "acierto": 0.59,
+          "brier": 0.4935,
+          "ece": 0.0857,
+          "preguntas": 0,
+          "tvd_media": null,
+          "linea_base_mayoria": null
+        },
+        "velum_T1": {
+          "n": 1200,
+          "log_loss": 2.4001,
+          "acierto": 0.4617,
+          "brier": 0.8926,
+          "ece": 0.3954,
+          "preguntas": 0,
+          "tvd_media": null,
+          "linea_base_mayoria": null
+        },
+        "velum_T5": {
+          "n": 1200,
+          "log_loss": 1.0414,
+          "acierto": 0.4617,
+          "brier": 0.6208,
+          "ece": 0.1128,
+          "preguntas": 0,
+          "tvd_media": null,
+          "linea_base_mayoria": null
+        },
+        "velum_T6_ajustada": {
+          "n": 1200,
+          "log_loss": 1.0227,
+          "acierto": 0.4617,
+          "brier": 0.6092,
+          "ece": 0.0811,
+          "preguntas": 0,
+          "tvd_media": null,
+          "linea_base_mayoria": null
+        },
+        "subq": {
+          "n": 1200,
+          "log_loss": 0.8654,
+          "acierto": 0.6108,
+          "brier": 0.4849,
+          "ece": 0.0469,
+          "preguntas": 0,
+          "tvd_media": null,
+          "linea_base_mayoria": null
+        }
+      },
+      "CASEN": {
+        "uniforme": {
+          "n": 1200,
+          "log_loss": 1.2862,
+          "acierto": 0.5367,
+          "brier": 0.6905,
+          "ece": 0.2549,
+          "preguntas": 35,
+          "tvd_media": 0.3889,
+          "linea_base_mayoria": 0.654
+        },
+        "marginal_poblacional": {
+          "n": 1200,
+          "log_loss": 0.8869,
+          "acierto": 0.6417,
+          "brier": 0.4571,
+          "ece": 0.0644,
+          "preguntas": 35,
+          "tvd_media": 0.0391,
+          "linea_base_mayoria": 0.654
+        },
+        "velum_T1": {
+          "n": 1200,
+          "log_loss": 2.5908,
+          "acierto": 0.5458,
+          "brier": 0.7507,
+          "ece": 0.3259,
+          "preguntas": 35,
+          "tvd_media": 0.3307,
+          "linea_base_mayoria": 0.654
+        },
+        "velum_T5": {
+          "n": 1200,
+          "log_loss": 1.1143,
+          "acierto": 0.5458,
+          "brier": 0.5839,
+          "ece": 0.0898,
+          "preguntas": 35,
+          "tvd_media": 0.3193,
+          "linea_base_mayoria": 0.654
+        },
+        "velum_T6_ajustada": {
+          "n": 1200,
+          "log_loss": 1.1001,
+          "acierto": 0.5458,
+          "brier": 0.5823,
+          "ece": 0.0993,
+          "preguntas": 35,
+          "tvd_media": 0.3224,
+          "linea_base_mayoria": 0.654
+        },
+        "subq": {
+          "n": 1200,
+          "log_loss": 0.8843,
+          "acierto": 0.6367,
+          "brier": 0.4605,
+          "ece": 0.0402,
+          "preguntas": 35,
+          "tvd_media": 0.195,
+          "linea_base_mayoria": 0.654
+        }
+      }
+    },
+    "velum_sin_logprobs": 0
+  },
+  "telemetria": {
+    "llamadas": 7200,
+    "exitosas": 7188,
+    "fallidas": 12,
+    "reintentos": 17654,
+    "latencia_ms": {
+      "p50": 10726,
+      "p90": 94346,
+      "p99": 281188
+    },
+    "tokens": {
+      "entrada": 1034865,
+      "salida": 83536,
+      "razonamiento": 13696
+    },
+    "contenido_nulo": 0,
+    "cortadas_por_largo": 0
+  }
+}

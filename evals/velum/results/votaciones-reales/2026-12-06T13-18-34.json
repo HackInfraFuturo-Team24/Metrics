@@ -1,0 +1,66 @@
+{
+  "suite": "votaciones-reales",
+  "modelo": "inkling-2-mini",
+  "fecha": "2026-12-06T13:29:27.823Z",
+  "descripcion": "Validación de impacto con el código real de la app: simularProyecto sobre 5 votaciones y consultas vecinales reales de Santiago (validarConCasosReales). Repite cada variante varias veces para medir la variación entre ejecuciones: modelo (Velum calibrado o SubQ), rondas de conversación y número de agentes.",
+  "args": {
+    "variantes": "velum:100:0",
+    "repeticiones": "1"
+  },
+  "segundos": 653,
+  "resumen": {
+    "variantes": {
+      "velum · 100 agentes · 0 rondas": {
+        "ejecuciones": 1,
+        "casos_evaluados": 5,
+        "casos_con_error": 0,
+        "aciertos_ganador": 0.4,
+        "error_medio_puntos": 28.5,
+        "error_por_corrida_puntos": [
+          28.5
+        ],
+        "por_caso": {
+          "jardines-de-colon-2010": {
+            "aciertos": "1/1",
+            "error_medio_puntos": 15.8
+          },
+          "parque-los-dominicos-2011": {
+            "aciertos": "0/1",
+            "error_medio_puntos": 43.1
+          },
+          "providencia-anfiteatro-parque-bustamante": {
+            "aciertos": "0/1",
+            "error_medio_puntos": 16.1
+          },
+          "providencia-barrio-el-aguilucho-altura": {
+            "aciertos": "1/1",
+            "error_medio_puntos": 12.6
+          },
+          "puente-alto-2026-comercio-ambulante-plaza": {
+            "aciertos": "0/1",
+            "error_medio_puntos": 54.9
+          }
+        }
+      }
+    },
+    "nota": "Error en puntos porcentuales sobre la alternativa ganadora real. 5 casos: sirve para comparar variantes, no para afirmar precisión general."
+  },
+  "telemetria": {
+    "llamadas": 0,
+    "exitosas": 0,
+    "fallidas": 0,
+    "reintentos": 0,
+    "latencia_ms": {
+      "p50": null,
+      "p90": null,
+      "p99": null
+    },
+    "tokens": {
+      "entrada": 0,
+      "salida": 0,
+      "razonamiento": 0
+    },
+    "contenido_nulo": 0,
+    "cortadas_por_largo": 0
+  }
+}

@@ -1,0 +1,49 @@
+{
+  "suite": "mbpp",
+  "modelo": "inkling-2-mini",
+  "fecha": "2026-12-06T10:58:34.309Z",
+  "descripcion": "MBPP sanitized, split de test (task_id 11–510): pass@1 ejecutando los asserts oficiales, por reasoning_effort",
+  "args": {},
+  "segundos": 658,
+  "resumen": {
+    "problemas": 257,
+    "por_esfuerzo": {
+      "none": {
+        "n": 257,
+        "pass_at_1": 0.84,
+        "sin_codigo": 2,
+        "cortadas_por_largo": 2,
+        "fallas_api": 0,
+        "latencia_media_ms": 18738,
+        "tokens_salida_medios": 85
+      },
+      "medium": {
+        "n": 257,
+        "pass_at_1": 0.973,
+        "sin_codigo": 5,
+        "cortadas_por_largo": 4,
+        "fallas_api": 0,
+        "latencia_media_ms": 26368,
+        "tokens_salida_medios": 576
+      }
+    }
+  },
+  "telemetria": {
+    "llamadas": 514,
+    "exitosas": 514,
+    "fallidas": 0,
+    "reintentos": 2008,
+    "latencia_ms": {
+      "p50": 7470,
+      "p90": 65515,
+      "p99": 142915
+    },
+    "tokens": {
+      "entrada": 79310,
+      "salida": 244436,
+      "razonamiento": 199013
+    },
+    "contenido_nulo": 5,
+    "cortadas_por_largo": 6
+  }
+}

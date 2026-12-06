@@ -1,0 +1,83 @@
+{
+  "suite": "ifeval-lite",
+  "modelo": "inkling-2-mini",
+  "fecha": "2026-12-06T11:03:09.560Z",
+  "descripcion": "Seguimiento de instrucciones estilo IFEval (set propio, NO el IFEval oficial): restricciones verificables por código, por reasoning_effort",
+  "args": {},
+  "segundos": 540,
+  "resumen": {
+    "casos": 180,
+    "por_esfuerzo": {
+      "none": {
+        "n": 180,
+        "cumplimiento": 0.9,
+        "vacias": 0,
+        "fallas_api": 1,
+        "latencia_media_ms": 32235
+      },
+      "medium": {
+        "n": 180,
+        "cumplimiento": 1,
+        "vacias": 0,
+        "fallas_api": 0,
+        "latencia_media_ms": 28360
+      }
+    },
+    "por_plantilla": {
+      "max_palabras_50|none": 0.4,
+      "min_palabras_150|none": 1,
+      "json_solo|none": 1,
+      "json_tolerante|none": 1,
+      "sin_comas|none": 1,
+      "cinco_viñetas|none": 1,
+      "termina_con_frase|none": 1,
+      "empieza_con_palabra|none": 1,
+      "solo_mayusculas|none": 0.7,
+      "solo_minusculas|none": 0.5,
+      "en_ingles|none": 1,
+      "en_espanol|none": 1,
+      "tres_parrafos|none": 0.9,
+      "palabra_clave_3|none": 1,
+      "palabra_prohibida|none": 0.9,
+      "titulo_doble_corchete|none": 0.8,
+      "posdata|none": 1,
+      "secciones_markdown|none": 1,
+      "max_palabras_50|medium": 1,
+      "min_palabras_150|medium": 1,
+      "json_solo|medium": 1,
+      "json_tolerante|medium": 1,
+      "sin_comas|medium": 1,
+      "cinco_viñetas|medium": 1,
+      "termina_con_frase|medium": 1,
+      "empieza_con_palabra|medium": 1,
+      "solo_mayusculas|medium": 1,
+      "solo_minusculas|medium": 1,
+      "en_ingles|medium": 1,
+      "en_espanol|medium": 1,
+      "tres_parrafos|medium": 1,
+      "palabra_clave_3|medium": 1,
+      "palabra_prohibida|medium": 1,
+      "titulo_doble_corchete|medium": 1,
+      "posdata|medium": 1,
+      "secciones_markdown|medium": 1
+    }
+  },
+  "telemetria": {
+    "llamadas": 360,
+    "exitosas": 359,
+    "fallidas": 1,
+    "reintentos": 1963,
+    "latencia_ms": {
+      "p50": 14261,
+      "p90": 85046,
+      "p99": 194295
+    },
+    "tokens": {
+      "entrada": 14662,
+      "salida": 108354,
+      "razonamiento": 58459
+    },
+    "contenido_nulo": 0,
+    "cortadas_por_largo": 0
+  }
+}

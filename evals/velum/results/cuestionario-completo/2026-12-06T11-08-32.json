@@ -1,0 +1,99 @@
+{
+  "suite": "cuestionario-completo",
+  "modelo": "inkling-2-mini",
+  "fecha": "2026-12-06T11:37:25.761Z",
+  "descripcion": "Cuestionario completo (CEP N°96): una llamada por persona real con todas sus preguntas cerradas (~120) y salida JSON estricta con un enum por pregunta. Compara los niveles de razonamiento (none, low, medium, high) contra SubQ (simulación 2, mismo perfil) y la línea base de la respuesta mayoritaria. Mide además JSON inválido, respuestas cortadas y tokens.",
+  "args": {
+    "personas": "300",
+    "esfuerzos": "none,low,medium,high"
+  },
+  "segundos": 1734,
+  "resumen": {
+    "por_esfuerzo": {
+      "none": {
+        "personas_con_respuesta": 299,
+        "llamadas_fallidas": 0,
+        "json_invalido": 0,
+        "contenido_nulo": 0,
+        "cortadas_por_largo": 0,
+        "tokens_salida_medio": 1768,
+        "acierto": 0.3037,
+        "linea_base_mayoria": 0.4616,
+        "tvd_media": 0.4578,
+        "preguntas_sobre_linea_base": 11,
+        "preguntas": 121
+      },
+      "low": {
+        "personas_con_respuesta": 294,
+        "llamadas_fallidas": 0,
+        "json_invalido": 6,
+        "contenido_nulo": 0,
+        "cortadas_por_largo": 0,
+        "tokens_salida_medio": 4679,
+        "acierto": 0.3277,
+        "linea_base_mayoria": 0.4614,
+        "tvd_media": 0.4712,
+        "preguntas_sobre_linea_base": 8,
+        "preguntas": 121
+      },
+      "medium": {
+        "personas_con_respuesta": 288,
+        "llamadas_fallidas": 0,
+        "json_invalido": 12,
+        "contenido_nulo": 0,
+        "cortadas_por_largo": 0,
+        "tokens_salida_medio": 5897,
+        "acierto": 0.3294,
+        "linea_base_mayoria": 0.4618,
+        "tvd_media": 0.4689,
+        "preguntas_sobre_linea_base": 11,
+        "preguntas": 121
+      },
+      "high": {
+        "personas_con_respuesta": 232,
+        "llamadas_fallidas": 0,
+        "json_invalido": 67,
+        "contenido_nulo": 1,
+        "cortadas_por_largo": 1,
+        "tokens_salida_medio": 8501,
+        "acierto": 0.3351,
+        "linea_base_mayoria": 0.4659,
+        "tvd_media": 0.4683,
+        "preguntas_sobre_linea_base": 15,
+        "preguntas": 121
+      },
+      "subq": {
+        "personas_con_respuesta": 300,
+        "llamadas_fallidas": 0,
+        "json_invalido": 0,
+        "contenido_nulo": 0,
+        "cortadas_por_largo": 0,
+        "tokens_salida_medio": null,
+        "acierto": 0.372,
+        "linea_base_mayoria": 0.4617,
+        "tvd_media": 0.4909,
+        "preguntas_sobre_linea_base": 11,
+        "preguntas": 121
+      }
+    },
+    "nota": "acierto y línea base ponderados con el ponderador CEP. SubQ = simulación 2 del piloto (mismo perfil A, sin razonamiento)."
+  },
+  "telemetria": {
+    "llamadas": 1200,
+    "exitosas": 1199,
+    "fallidas": 1,
+    "reintentos": 5561,
+    "latencia_ms": {
+      "p50": 20887,
+      "p90": 72367,
+      "p99": 157232
+    },
+    "tokens": {
+      "entrada": 16973311,
+      "salida": 6251507,
+      "razonamiento": 4242824
+    },
+    "contenido_nulo": 1,
+    "cortadas_por_largo": 1
+  }
+}

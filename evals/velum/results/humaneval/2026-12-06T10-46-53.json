@@ -1,0 +1,71 @@
+{
+  "suite": "humaneval",
+  "modelo": "inkling-2-mini",
+  "fecha": "2026-12-06T10:59:19.719Z",
+  "descripcion": "HumanEval (openai/human-eval, 164 problemas): pass@1 ejecutando los tests oficiales, por reasoning_effort",
+  "args": {},
+  "segundos": 746,
+  "resumen": {
+    "problemas": 164,
+    "por_esfuerzo": {
+      "none": {
+        "n": 164,
+        "pass_at_1": 0.902,
+        "sin_codigo": 0,
+        "cortadas_por_largo": 0,
+        "fallas_api": 0,
+        "pass_at_1_sin_fallas_api": 0.902,
+        "latencia_media_ms": 3802,
+        "tokens_salida_medios": 216
+      },
+      "low": {
+        "n": 164,
+        "pass_at_1": 0.994,
+        "sin_codigo": 0,
+        "cortadas_por_largo": 0,
+        "fallas_api": 0,
+        "pass_at_1_sin_fallas_api": 0.994,
+        "latencia_media_ms": 11986,
+        "tokens_salida_medios": 579
+      },
+      "medium": {
+        "n": 164,
+        "pass_at_1": 0.982,
+        "sin_codigo": 0,
+        "cortadas_por_largo": 0,
+        "fallas_api": 0,
+        "pass_at_1_sin_fallas_api": 0.982,
+        "latencia_media_ms": 27550,
+        "tokens_salida_medios": 917
+      },
+      "high": {
+        "n": 164,
+        "pass_at_1": 0.97,
+        "sin_codigo": 1,
+        "cortadas_por_largo": 1,
+        "fallas_api": 3,
+        "pass_at_1_sin_fallas_api": 0.988,
+        "latencia_media_ms": 34130,
+        "tokens_salida_medios": 1596
+      }
+    }
+  },
+  "telemetria": {
+    "llamadas": 656,
+    "exitosas": 653,
+    "fallidas": 3,
+    "reintentos": 2143,
+    "latencia_ms": {
+      "p50": 6290,
+      "p90": 54719,
+      "p99": 145447
+    },
+    "tokens": {
+      "entrada": 131668,
+      "salida": 537706,
+      "razonamiento": 412925
+    },
+    "contenido_nulo": 1,
+    "cortadas_por_largo": 1
+  }
+}

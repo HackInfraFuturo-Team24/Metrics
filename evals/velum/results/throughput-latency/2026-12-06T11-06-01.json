@@ -1,0 +1,186 @@
+{
+  "suite": "throughput-latency",
+  "modelo": "inkling-2-mini",
+  "fecha": "2026-12-06T11:19:57.169Z",
+  "descripcion": "Latencia y capacidad: TTFT y tokens/s con streaming, latencia y recuperación de un dato escondido (needle) según el largo del prompt (1k–900k tokens, texto del Quijote), max_tokens con razonamiento y determinismo",
+  "args": {},
+  "segundos": 835,
+  "resumen": {
+    "generacion": {
+      "n": 20,
+      "ttft_mediana_ms": 179,
+      "tokens_por_s_mediana": 213.6,
+      "total_mediana_ms": 1783,
+      "intentos_medios": 7.35
+    },
+    "contexto": {
+      "1000": {
+        "n": 3,
+        "aceptadas": 3,
+        "recupera_dato": 3,
+        "tokens_prompt_mediana": 1080,
+        "ttft_mediana_ms": 170,
+        "total_mediana_ms": 191,
+        "error": null
+      },
+      "10000": {
+        "n": 3,
+        "aceptadas": 3,
+        "recupera_dato": 3,
+        "tokens_prompt_mediana": 10524,
+        "ttft_mediana_ms": 306,
+        "total_mediana_ms": 335,
+        "error": null
+      },
+      "100000": {
+        "n": 3,
+        "aceptadas": 3,
+        "recupera_dato": 3,
+        "tokens_prompt_mediana": 102120,
+        "ttft_mediana_ms": 2780,
+        "total_mediana_ms": 2904,
+        "error": null
+      },
+      "300000": {
+        "n": 3,
+        "aceptadas": 3,
+        "recupera_dato": 3,
+        "tokens_prompt_mediana": 312761,
+        "ttft_mediana_ms": 7757,
+        "total_mediana_ms": 7845,
+        "error": null
+      },
+      "500000": {
+        "n": 3,
+        "aceptadas": 3,
+        "recupera_dato": 2,
+        "tokens_prompt_mediana": 517918,
+        "ttft_mediana_ms": 15367,
+        "total_mediana_ms": 15551,
+        "error": null
+      },
+      "750000": {
+        "n": 3,
+        "aceptadas": 3,
+        "recupera_dato": 3,
+        "tokens_prompt_mediana": 777394,
+        "ttft_mediana_ms": 28880,
+        "total_mediana_ms": 28937,
+        "error": null
+      },
+      "900000": {
+        "n": 3,
+        "aceptadas": 3,
+        "recupera_dato": 2,
+        "tokens_prompt_mediana": 930999,
+        "ttft_mediana_ms": 42306,
+        "total_mediana_ms": 42650,
+        "error": null
+      },
+      "1000000": {
+        "n": 3,
+        "aceptadas": 3,
+        "recupera_dato": 3,
+        "tokens_prompt_mediana": 1035463,
+        "ttft_mediana_ms": 46087,
+        "total_mediana_ms": 46206,
+        "error": null
+      }
+    },
+    "max_tokens": {
+      "low:16": {
+        "n": 8,
+        "nulo": 8,
+        "cortadas": 8,
+        "correcto": 0
+      },
+      "medium:16": {
+        "n": 8,
+        "nulo": 8,
+        "cortadas": 8,
+        "correcto": 0
+      },
+      "low:64": {
+        "n": 8,
+        "nulo": 2,
+        "cortadas": 4,
+        "correcto": 6
+      },
+      "medium:64": {
+        "n": 8,
+        "nulo": 5,
+        "cortadas": 5,
+        "correcto": 3
+      },
+      "low:256": {
+        "n": 8,
+        "nulo": 0,
+        "cortadas": 0,
+        "correcto": 8
+      },
+      "medium:256": {
+        "n": 8,
+        "nulo": 0,
+        "cortadas": 0,
+        "correcto": 8
+      },
+      "low:1024": {
+        "n": 8,
+        "nulo": 0,
+        "cortadas": 0,
+        "correcto": 8
+      },
+      "medium:1024": {
+        "n": 8,
+        "nulo": 0,
+        "cortadas": 0,
+        "correcto": 8
+      },
+      "low:4096": {
+        "n": 8,
+        "nulo": 0,
+        "cortadas": 0,
+        "correcto": 8
+      },
+      "medium:4096": {
+        "n": 8,
+        "nulo": 0,
+        "cortadas": 0,
+        "correcto": 8
+      }
+    },
+    "determinismo": [
+      {
+        "prueba": "determinismo",
+        "temperature": 0,
+        "n": 20,
+        "distintas": 20
+      },
+      {
+        "prueba": "determinismo",
+        "temperature": 1,
+        "n": 20,
+        "distintas": 20
+      }
+    ],
+    "nota": "Las latencias incluyen la cola del servidor; la llave estaba compartida con otras suites corriendo al límite de 360 llamadas/min."
+  },
+  "telemetria": {
+    "llamadas": 120,
+    "exitosas": 120,
+    "fallidas": 0,
+    "reintentos": 740,
+    "latencia_ms": {
+      "p50": 19864,
+      "p90": 94121,
+      "p99": 136676
+    },
+    "tokens": {
+      "entrada": 3680,
+      "salida": 8840,
+      "razonamiento": 4050
+    },
+    "contenido_nulo": 23,
+    "cortadas_por_largo": 38
+  }
+}

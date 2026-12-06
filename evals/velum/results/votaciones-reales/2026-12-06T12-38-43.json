@@ -1,0 +1,195 @@
+{
+  "suite": "votaciones-reales",
+  "modelo": "inkling-2-mini",
+  "fecha": "2026-12-06T13:40:42.750Z",
+  "descripcion": "Validación de impacto con el código real de la app: simularProyecto sobre 5 votaciones y consultas vecinales reales de Santiago (validarConCasosReales). Repite cada variante varias veces para medir la variación entre ejecuciones: modelo (Velum calibrado o SubQ), rondas de conversación y número de agentes.",
+  "args": {
+    "repeticiones": "3"
+  },
+  "segundos": 3719,
+  "resumen": {
+    "variantes": {
+      "velum · 100 agentes · 0 rondas": {
+        "ejecuciones": 3,
+        "casos_evaluados": 15,
+        "casos_con_error": 0,
+        "aciertos_ganador": 0.533,
+        "error_medio_puntos": 27.7,
+        "error_por_corrida_puntos": [
+          25.7,
+          27.5,
+          30.1
+        ],
+        "por_caso": {
+          "jardines-de-colon-2010": {
+            "aciertos": "2/3",
+            "error_medio_puntos": 11.3
+          },
+          "parque-los-dominicos-2011": {
+            "aciertos": "2/3",
+            "error_medio_puntos": 30
+          },
+          "providencia-anfiteatro-parque-bustamante": {
+            "aciertos": "3/3",
+            "error_medio_puntos": 18.4
+          },
+          "providencia-barrio-el-aguilucho-altura": {
+            "aciertos": "1/3",
+            "error_medio_puntos": 24
+          },
+          "puente-alto-2026-comercio-ambulante-plaza": {
+            "aciertos": "0/3",
+            "error_medio_puntos": 54.9
+          }
+        }
+      },
+      "velum · 100 agentes · 2 rondas": {
+        "ejecuciones": 3,
+        "casos_evaluados": 11,
+        "casos_con_error": 4,
+        "aciertos_ganador": 0.455,
+        "error_medio_puntos": 28.8,
+        "error_por_corrida_puntos": [
+          32.6,
+          28.9,
+          23.5
+        ],
+        "por_caso": {
+          "jardines-de-colon-2010": {
+            "aciertos": "1/2",
+            "error_medio_puntos": 20.7
+          },
+          "parque-los-dominicos-2011": {
+            "aciertos": "0/2",
+            "error_medio_puntos": 40
+          },
+          "providencia-barrio-el-aguilucho-altura": {
+            "aciertos": "3/3",
+            "error_medio_puntos": 11.4
+          },
+          "puente-alto-2026-comercio-ambulante-plaza": {
+            "aciertos": "0/3",
+            "error_medio_puntos": 47.9
+          },
+          "providencia-anfiteatro-parque-bustamante": {
+            "aciertos": "1/1",
+            "error_medio_puntos": 17.7
+          }
+        }
+      },
+      "velum · 200 agentes · 2 rondas": {
+        "ejecuciones": 3,
+        "casos_evaluados": 14,
+        "casos_con_error": 1,
+        "aciertos_ganador": 0.571,
+        "error_medio_puntos": 26.5,
+        "error_por_corrida_puntos": [
+          27.9,
+          24.4,
+          27.5
+        ],
+        "por_caso": {
+          "jardines-de-colon-2010": {
+            "aciertos": "2/3",
+            "error_medio_puntos": 14.3
+          },
+          "parque-los-dominicos-2011": {
+            "aciertos": "1/3",
+            "error_medio_puntos": 34.2
+          },
+          "providencia-anfiteatro-parque-bustamante": {
+            "aciertos": "2/2",
+            "error_medio_puntos": 16
+          },
+          "providencia-barrio-el-aguilucho-altura": {
+            "aciertos": "3/3",
+            "error_medio_puntos": 14.4
+          },
+          "puente-alto-2026-comercio-ambulante-plaza": {
+            "aciertos": "0/3",
+            "error_medio_puntos": 50.2
+          }
+        }
+      },
+      "subq · 100 agentes · 0 rondas": {
+        "ejecuciones": 3,
+        "casos_evaluados": 8,
+        "casos_con_error": 7,
+        "aciertos_ganador": 0.625,
+        "error_medio_puntos": 23.1,
+        "error_por_corrida_puntos": [
+          9.2,
+          29.9,
+          25.5
+        ],
+        "por_caso": {
+          "providencia-anfiteatro-parque-bustamante": {
+            "aciertos": "3/3",
+            "error_medio_puntos": 5.7
+          },
+          "providencia-barrio-el-aguilucho-altura": {
+            "aciertos": "2/3",
+            "error_medio_puntos": 19.4
+          },
+          "puente-alto-2026-comercio-ambulante-plaza": {
+            "aciertos": "0/2",
+            "error_medio_puntos": 54.7
+          }
+        }
+      },
+      "subq · 100 agentes · 2 rondas": {
+        "ejecuciones": 3,
+        "casos_evaluados": 15,
+        "casos_con_error": 0,
+        "aciertos_ganador": 0.667,
+        "error_medio_puntos": 19.8,
+        "error_por_corrida_puntos": [
+          21.8,
+          17.8,
+          19.8
+        ],
+        "por_caso": {
+          "jardines-de-colon-2010": {
+            "aciertos": "3/3",
+            "error_medio_puntos": 6.3
+          },
+          "parque-los-dominicos-2011": {
+            "aciertos": "1/3",
+            "error_medio_puntos": 32.7
+          },
+          "providencia-anfiteatro-parque-bustamante": {
+            "aciertos": "3/3",
+            "error_medio_puntos": 6
+          },
+          "providencia-barrio-el-aguilucho-altura": {
+            "aciertos": "3/3",
+            "error_medio_puntos": 6
+          },
+          "puente-alto-2026-comercio-ambulante-plaza": {
+            "aciertos": "0/3",
+            "error_medio_puntos": 47.9
+          }
+        }
+      }
+    },
+    "nota": "Error en puntos porcentuales sobre la alternativa ganadora real. 5 casos: sirve para comparar variantes, no para afirmar precisión general."
+  },
+  "telemetria": {
+    "llamadas": 0,
+    "exitosas": 0,
+    "fallidas": 0,
+    "reintentos": 0,
+    "latencia_ms": {
+      "p50": null,
+      "p90": null,
+      "p99": null
+    },
+    "tokens": {
+      "entrada": 0,
+      "salida": 0,
+      "razonamiento": 0
+    },
+    "contenido_nulo": 0,
+    "cortadas_por_largo": 0
+  }
+}

@@ -1,0 +1,121 @@
+{
+  "suite": "impacto-seia",
+  "modelo": "inkling-2-mini",
+  "fecha": "2026-12-06T11:08:01.508Z",
+  "descripcion": "Impacto: Velum estima el riesgo de conflicto y de fiscalización de cada proyecto con RCA del SEIA en la RM (nombre, tipo, categoría, comuna, inversión, año). Etiqueta real: la unidad fiscalizable tiene un procedimiento sancionatorio de la SMA (2013–2025). Se compara con líneas base de categoría e inversión.",
+  "args": {
+    "reanalizar": "evals/velum/runs/impacto-seia/2026-12-06T10-48-57.jsonl"
+  },
+  "segundos": 2,
+  "resumen": {
+    "proyectos": 2129,
+    "con_sancion": 206,
+    "llamadas": 0,
+    "llamadas_fallidas_o_json_invalido": null,
+    "errores": [],
+    "proyectos_omitidos_por_el_modelo": null,
+    "cortadas_por_largo": 0,
+    "lineas_base": {
+      "categoria_validacion_cruzada": {
+        "auc": 0.8067,
+        "auc_dentro_de_categoria": null
+      },
+      "subcategoria_validacion_cruzada": {
+        "auc": 0.8924,
+        "auc_dentro_de_categoria": 0.7115
+      },
+      "log_inversion": {
+        "auc": 0.515,
+        "auc_dentro_de_categoria": 0.6035
+      },
+      "antiguedad": {
+        "auc": 0.4558,
+        "auc_dentro_de_categoria": 0.4482
+      }
+    },
+    "velum_por_esfuerzo": {
+      "none": {
+        "cubiertos": 2116,
+        "riesgo_fiscalizacion": {
+          "auc": 0.7501,
+          "auc_dentro_de_categoria": 0.5242
+        },
+        "conflicto_vecinal": {
+          "auc": 0.6981,
+          "auc_dentro_de_categoria": 0.5876
+        },
+        "combinado_con_subcategoria": {
+          "auc": 0.8522,
+          "auc_dentro_de_categoria": 0.6786
+        },
+        "estabilidad_entre_repeticiones_dif_media": 10.0035
+      },
+      "low": {
+        "cubiertos": 2089,
+        "riesgo_fiscalizacion": {
+          "auc": 0.7485,
+          "auc_dentro_de_categoria": 0.5625
+        },
+        "conflicto_vecinal": {
+          "auc": 0.7081,
+          "auc_dentro_de_categoria": 0.6228
+        },
+        "combinado_con_subcategoria": {
+          "auc": 0.8496,
+          "auc_dentro_de_categoria": 0.6837
+        },
+        "estabilidad_entre_repeticiones_dif_media": 8.4142
+      },
+      "medium": {
+        "cubiertos": 1909,
+        "riesgo_fiscalizacion": {
+          "auc": 0.7438,
+          "auc_dentro_de_categoria": 0.5579
+        },
+        "conflicto_vecinal": {
+          "auc": 0.6862,
+          "auc_dentro_de_categoria": 0.5896
+        },
+        "combinado_con_subcategoria": {
+          "auc": 0.8397,
+          "auc_dentro_de_categoria": 0.6694
+        },
+        "estabilidad_entre_repeticiones_dif_media": 9.2356
+      }
+    },
+    "impactos_mencionados": {
+      "empleo": 5878,
+      "ruido": 3886,
+      "olores": 1050,
+      "agua": 1183,
+      "suelo": 1206,
+      "aire": 503,
+      "tráfico": 2764,
+      "riesgo": 730,
+      "residuos": 1423,
+      "paisaje": 121,
+      "biodiversidad": 66,
+      "plusvalía": 17,
+      "ninguno": 3
+    },
+    "nota": "AUC 0.5 = azar. auc_dentro_de_categoria promedia el AUC dentro de cada categoría con al menos 5 casos de cada clase: mide si el modelo aporta más allá del tipo de proyecto."
+  },
+  "telemetria": {
+    "llamadas": 0,
+    "exitosas": 0,
+    "fallidas": 0,
+    "reintentos": 0,
+    "latencia_ms": {
+      "p50": null,
+      "p90": null,
+      "p99": null
+    },
+    "tokens": {
+      "entrada": 0,
+      "salida": 0,
+      "razonamiento": 0
+    },
+    "contenido_nulo": 0,
+    "cortadas_por_largo": 0
+  }
+}

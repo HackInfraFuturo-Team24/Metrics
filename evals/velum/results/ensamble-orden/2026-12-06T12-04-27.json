@@ -1,0 +1,125 @@
+{
+  "suite": "ensamble-orden",
+  "modelo": "inkling-2-mini",
+  "fecha": "2026-12-06T12:27:36.789Z",
+  "descripcion": "Corrige el sesgo de posición: sobre ítems de encuestas-fidelidad (respuesta real conocida), pregunta de nuevo a Velum con las alternativas en orden inverso y promedia los logprobs de ambos órdenes. Compara acierto y log loss contra el orden original solo.",
+  "args": {
+    "items": "3000"
+  },
+  "segundos": 1389,
+  "resumen": {
+    "items": 3000,
+    "respondidos": 2999,
+    "cambia_la_opcion_ganadora": 0.2994331443814605,
+    "metricas": {
+      "orden_original_T1": {
+        "n": 2999,
+        "log_loss": 3.2302,
+        "acierto": 0.4261,
+        "brier": 0.9465,
+        "ece": 0.4182,
+        "preguntas": 30,
+        "tvd_media": 0.3937,
+        "linea_base_mayoria": 0.6513
+      },
+      "orden_inverso_T1": {
+        "n": 2999,
+        "log_loss": 3.4561,
+        "acierto": 0.4238,
+        "brier": 0.9626,
+        "ece": 0.425,
+        "preguntas": 30,
+        "tvd_media": 0.4685,
+        "linea_base_mayoria": 0.6513
+      },
+      "promedio_de_ambos_T1": {
+        "n": 2999,
+        "log_loss": 3.1166,
+        "acierto": 0.4288,
+        "brier": 0.9413,
+        "ece": 0.4146,
+        "preguntas": 30,
+        "tvd_media": 0.4424,
+        "linea_base_mayoria": 0.6513
+      },
+      "orden_original_T5": {
+        "n": 2999,
+        "log_loss": 1.3551,
+        "acierto": 0.4261,
+        "brier": 0.6877,
+        "ece": 0.0806,
+        "preguntas": 30,
+        "tvd_media": 0.3968,
+        "linea_base_mayoria": 0.6513
+      },
+      "orden_inverso_T5": {
+        "n": 2999,
+        "log_loss": 1.4152,
+        "acierto": 0.4238,
+        "brier": 0.71,
+        "ece": 0.0857,
+        "preguntas": 30,
+        "tvd_media": 0.4305,
+        "linea_base_mayoria": 0.6513
+      },
+      "promedio_de_ambos_T5": {
+        "n": 2999,
+        "log_loss": 1.3482,
+        "acierto": 0.4288,
+        "brier": 0.6866,
+        "ece": 0.0688,
+        "preguntas": 30,
+        "tvd_media": 0.4111,
+        "linea_base_mayoria": 0.6513
+      },
+      "orden_original_T6": {
+        "n": 2999,
+        "log_loss": 1.3387,
+        "acierto": 0.4261,
+        "brier": 0.6792,
+        "ece": 0.0439,
+        "preguntas": 30,
+        "tvd_media": 0.4044,
+        "linea_base_mayoria": 0.6513
+      },
+      "orden_inverso_T6": {
+        "n": 2999,
+        "log_loss": 1.3897,
+        "acierto": 0.4238,
+        "brier": 0.6998,
+        "ece": 0.0617,
+        "preguntas": 30,
+        "tvd_media": 0.4345,
+        "linea_base_mayoria": 0.6513
+      },
+      "promedio_de_ambos_T6": {
+        "n": 2999,
+        "log_loss": 1.3369,
+        "acierto": 0.4288,
+        "brier": 0.6795,
+        "ece": 0.0298,
+        "preguntas": 30,
+        "tvd_media": 0.4157,
+        "linea_base_mayoria": 0.6513
+      }
+    }
+  },
+  "telemetria": {
+    "llamadas": 3000,
+    "exitosas": 2999,
+    "fallidas": 1,
+    "reintentos": 5048,
+    "latencia_ms": {
+      "p50": 10884,
+      "p90": 64932,
+      "p99": 248722
+    },
+    "tokens": {
+      "entrada": 431980,
+      "salida": 34832,
+      "razonamiento": 5709
+    },
+    "contenido_nulo": 0,
+    "cortadas_por_largo": 0
+  }
+}

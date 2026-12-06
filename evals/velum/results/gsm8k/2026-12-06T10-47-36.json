@@ -1,0 +1,58 @@
+{
+  "suite": "gsm8k",
+  "modelo": "inkling-2-mini",
+  "fecha": "2026-12-06T11:44:20.270Z",
+  "descripcion": "GSM8K test (openai/grade-school-math, 1.319 problemas): exactitud numérica de la respuesta final, por reasoning_effort",
+  "args": {},
+  "segundos": 3404,
+  "resumen": {
+    "problemas": 1319,
+    "por_esfuerzo": {
+      "none": {
+        "n": 1319,
+        "exactitud": 0.939,
+        "sin_respuesta": 10,
+        "cortadas_por_largo": 0,
+        "fallas_api": 3,
+        "latencia_media_ms": 26920,
+        "tokens_salida_medios": 144
+      },
+      "low": {
+        "n": 1319,
+        "exactitud": 0.967,
+        "sin_respuesta": 0,
+        "cortadas_por_largo": 0,
+        "fallas_api": 0,
+        "latencia_media_ms": 23063,
+        "tokens_salida_medios": 260
+      },
+      "medium": {
+        "n": 1319,
+        "exactitud": 0.966,
+        "sin_respuesta": 1,
+        "cortadas_por_largo": 0,
+        "fallas_api": 0,
+        "latencia_media_ms": 10528,
+        "tokens_salida_medios": 358
+      }
+    }
+  },
+  "telemetria": {
+    "llamadas": 3957,
+    "exitosas": 3954,
+    "fallidas": 3,
+    "reintentos": 13771,
+    "latencia_ms": {
+      "p50": 6805,
+      "p90": 59882,
+      "p99": 173437
+    },
+    "tokens": {
+      "entrada": 387503,
+      "salida": 1003880,
+      "razonamiento": 631608
+    },
+    "contenido_nulo": 0,
+    "cortadas_por_largo": 0
+  }
+}

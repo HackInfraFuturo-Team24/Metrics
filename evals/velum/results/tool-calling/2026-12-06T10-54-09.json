@@ -1,0 +1,64 @@
+{
+  "suite": "tool-calling",
+  "modelo": "inkling-2-mini",
+  "fecha": "2026-12-06T10:59:35.673Z",
+  "descripcion": "Llamadas a herramientas estilo OpenAI (tools/tool_choice): acepta el parámetro, elige la función correcta y arma argumentos exactos. Set propio con llamadas esperadas deterministas.",
+  "args": {
+    "efforts": "none,low,medium"
+  },
+  "segundos": 326,
+  "resumen": {
+    "casos": 60,
+    "por_esfuerzo": {
+      "none": {
+        "n": 60,
+        "exactitud": 0.8,
+        "funcion_correcta": 0.75,
+        "args_exactos": 0.75,
+        "json_invalido": 0,
+        "llamadas_de_mas_sin_necesidad": 0,
+        "fallas_api": 0,
+        "latencia_media_ms": 52806
+      },
+      "low": {
+        "n": 60,
+        "exactitud": 1,
+        "funcion_correcta": 1,
+        "args_exactos": 1,
+        "json_invalido": 0,
+        "llamadas_de_mas_sin_necesidad": 0,
+        "fallas_api": 0,
+        "latencia_media_ms": 30044
+      },
+      "medium": {
+        "n": 60,
+        "exactitud": 0.983,
+        "funcion_correcta": 0.979,
+        "args_exactos": 0.979,
+        "json_invalido": 0,
+        "llamadas_de_mas_sin_necesidad": 0,
+        "fallas_api": 0,
+        "latencia_media_ms": 28313
+      }
+    },
+    "ejemplo_error_api": null
+  },
+  "telemetria": {
+    "llamadas": 180,
+    "exitosas": 180,
+    "fallidas": 0,
+    "reintentos": 1170,
+    "latencia_ms": {
+      "p50": 20653,
+      "p90": 109635,
+      "p99": 187679
+    },
+    "tokens": {
+      "entrada": 97128,
+      "salida": 14747,
+      "razonamiento": 6870
+    },
+    "contenido_nulo": 113,
+    "cortadas_por_largo": 0
+  }
+}

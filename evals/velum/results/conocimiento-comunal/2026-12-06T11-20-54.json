@@ -1,0 +1,120 @@
+{
+  "suite": "conocimiento-comunal",
+  "modelo": "inkling-2-mini",
+  "fecha": "2026-12-06T11:33:27.040Z",
+  "descripcion": "Conocimiento local: Velum estima indicadores de las comunas de la Región Metropolitana (población y edad del censo 2024, inmigrantes, pobreza por ingresos SAE 2024, colegios, paraderos, denuncias de ruido a la SMA, proyectos SEIA) y se compara con el dato real de la base. Mide si el modelo ordena bien las comunas (Spearman) y cuánto se equivoca (error relativo mediano).",
+  "args": {
+    "esfuerzos": "none,medium"
+  },
+  "segundos": 753,
+  "resumen": {
+    "llamadas": 726,
+    "validas": 726,
+    "fallidas_o_invalidas": 0,
+    "indicadores": {
+      "none · poblacion": {
+        "comunas": 52,
+        "spearman": 0.506,
+        "error_relativo_mediano": 0.491,
+        "dentro_del_25_por_ciento": 0.327
+      },
+      "none · inmigrantes": {
+        "comunas": 52,
+        "spearman": 0.074,
+        "error_relativo_mediano": 0.831,
+        "dentro_del_25_por_ciento": 0.173
+      },
+      "none · mayores_60": {
+        "comunas": 52,
+        "spearman": -0.048,
+        "error_relativo_mediano": 0.164,
+        "dentro_del_25_por_ciento": 0.788
+      },
+      "none · pobreza_ingresos": {
+        "comunas": 52,
+        "spearman": 0.442,
+        "error_relativo_mediano": 0.533,
+        "dentro_del_25_por_ciento": 0.269
+      },
+      "none · colegios": {
+        "comunas": 52,
+        "spearman": 0.288,
+        "error_relativo_mediano": 0.481,
+        "dentro_del_25_por_ciento": 0.135
+      },
+      "none · denuncias_ruido": {
+        "comunas": 51,
+        "spearman": 0.322,
+        "error_relativo_mediano": 0.834,
+        "dentro_del_25_por_ciento": 0.098
+      },
+      "none · proyectos_seia": {
+        "comunas": 52,
+        "spearman": 0.247,
+        "error_relativo_mediano": 0.746,
+        "dentro_del_25_por_ciento": 0.154
+      },
+      "medium · poblacion": {
+        "comunas": 52,
+        "spearman": 0.746,
+        "error_relativo_mediano": 0.49,
+        "dentro_del_25_por_ciento": 0.308
+      },
+      "medium · inmigrantes": {
+        "comunas": 52,
+        "spearman": 0.342,
+        "error_relativo_mediano": 1.085,
+        "dentro_del_25_por_ciento": 0.115
+      },
+      "medium · mayores_60": {
+        "comunas": 52,
+        "spearman": 0.17,
+        "error_relativo_mediano": 0.183,
+        "dentro_del_25_por_ciento": 0.673
+      },
+      "medium · pobreza_ingresos": {
+        "comunas": 52,
+        "spearman": 0.528,
+        "error_relativo_mediano": 0.592,
+        "dentro_del_25_por_ciento": 0.25
+      },
+      "medium · colegios": {
+        "comunas": 52,
+        "spearman": 0.548,
+        "error_relativo_mediano": 0.735,
+        "dentro_del_25_por_ciento": 0.231
+      },
+      "medium · denuncias_ruido": {
+        "comunas": 51,
+        "spearman": 0.535,
+        "error_relativo_mediano": 0.632,
+        "dentro_del_25_por_ciento": 0.137
+      },
+      "medium · proyectos_seia": {
+        "comunas": 52,
+        "spearman": 0.457,
+        "error_relativo_mediano": 0.622,
+        "dentro_del_25_por_ciento": 0.212
+      }
+    },
+    "nota": "Población: la de la estimación comunal SAE 2024 (croma.pobreza_comunal). Inmigrantes y mayores de 60: censo_manzanas, que solo cubre manzanas (subestima zonas rurales, pero la proporción es comparable). El resto sale de croma.pobreza_comunal (SAE ingresos), mineduc_colegios, sma_denuncias_ruido y seia_proyectos. Spearman 1 = ordena las comunas igual que el dato real."
+  },
+  "telemetria": {
+    "llamadas": 726,
+    "exitosas": 726,
+    "fallidas": 0,
+    "reintentos": 3255,
+    "latencia_ms": {
+      "p50": 20346,
+      "p90": 115346,
+      "p99": 238220
+    },
+    "tokens": {
+      "entrada": 54328,
+      "salida": 172963,
+      "razonamiento": 160474
+    },
+    "contenido_nulo": 0,
+    "cortadas_por_largo": 0
+  }
+}

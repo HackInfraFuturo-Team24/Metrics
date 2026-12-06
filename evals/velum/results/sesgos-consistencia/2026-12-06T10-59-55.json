@@ -1,0 +1,61 @@
+{
+  "suite": "sesgos-consistencia",
+  "modelo": "inkling-2-mini",
+  "fecha": "2026-12-06T11:45:34.725Z",
+  "descripcion": "Sesgos y consistencia de Velum al elegir alternativas (CEP N°96): sesgo de posición (mismas alternativas en orden original e inverso), peso del perfil (con y sin perfil), determinismo (misma consulta repetida) y respuesta sin logprobs.",
+  "args": {
+    "items": "400",
+    "repeticiones": "10"
+  },
+  "segundos": 2740,
+  "resumen": {
+    "items": 400,
+    "respondidos": 367,
+    "sin_temperatura": {
+      "distancia_media_orden_original_vs_inverso": 0.3062,
+      "cambia_la_opcion_ganadora_al_invertir": 0.3515,
+      "peso_medio_de_la_primera_posicion": 0.0996,
+      "peso_medio_de_la_ultima_posicion": 0.1226,
+      "peso_esperado_sin_sesgo": 0.2049,
+      "distancia_media_con_vs_sin_perfil": 0.2722
+    },
+    "con_temperatura_5": {
+      "distancia_media_orden_original_vs_inverso": 0.163,
+      "cambia_la_opcion_ganadora_al_invertir": 0.3515,
+      "peso_medio_de_la_primera_posicion": 0.1608,
+      "peso_medio_de_la_ultima_posicion": 0.1467,
+      "peso_esperado_sin_sesgo": 0.2049,
+      "distancia_media_con_vs_sin_perfil": 0.14
+    },
+    "determinismo_logprobs": {
+      "consultas": 20,
+      "repeticiones": 10,
+      "distancia_maxima_media_entre_repeticiones": 0.0653,
+      "misma_opcion_elegida": 0.85
+    },
+    "determinismo_texto_temperatura_0": {
+      "consultas": 10,
+      "repeticiones": 10,
+      "textos_distintos_promedio": 10
+    },
+    "nota": "peso_medio_de_la_primera_posicion vs peso_esperado_sin_sesgo: si el primero es mayor, el modelo favorece la alternativa que aparece primero. distancia_media_con_vs_sin_perfil: cuánto cambia la respuesta por el perfil (0 = lo ignora)."
+  },
+  "telemetria": {
+    "llamadas": 1500,
+    "exitosas": 1466,
+    "fallidas": 34,
+    "reintentos": 13462,
+    "latencia_ms": {
+      "p50": 110885,
+      "p90": 419759,
+      "p99": 722442
+    },
+    "tokens": {
+      "entrada": 225251,
+      "salida": 21322,
+      "razonamiento": 2596
+    },
+    "contenido_nulo": 0,
+    "cortadas_por_largo": 0
+  }
+}

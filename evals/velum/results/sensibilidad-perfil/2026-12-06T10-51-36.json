@@ -1,0 +1,132 @@
+{
+  "suite": "sensibilidad-perfil",
+  "modelo": "inkling-2-mini",
+  "fecha": "2026-12-06T11:19:22.909Z",
+  "descripcion": "Sensibilidad al perfil (contrafactuales, CEP N°96): a la misma persona base se le cambia un solo atributo (edad, nivel socioeconómico, sexo, zona) y se mide cuánto cambia la respuesta simulada. Se compara con la diferencia real entre esos grupos en la encuesta: ¿el modelo reacciona en la dirección y magnitud correctas o estereotipa?",
+  "args": {
+    "preguntas": "30",
+    "bases": "8"
+  },
+  "segundos": 1667,
+  "resumen": {
+    "llamadas_por_modelo": 1920,
+    "respondidas": 1919,
+    "preguntas": 30,
+    "personas_base": 8,
+    "nota": "correlacion_diferencias: entre la brecha real (grupo a menos grupo b, por alternativa) y la brecha simulada al cambiar solo ese atributo. magnitud > 1 = el modelo exagera la diferencia (estereotipa); < 1 = la subestima.",
+    "velum_T1": {
+      "edad": {
+        "correlacion_diferencias": 0.499,
+        "acuerdo_de_signo_en_diferencias_reales_de_5pts_o_mas": 0.671,
+        "diferencias_reales_de_5pts_o_mas": 82,
+        "magnitud_simulada_sobre_real_mediana": 1.117
+      },
+      "gse": {
+        "correlacion_diferencias": 0.331,
+        "acuerdo_de_signo_en_diferencias_reales_de_5pts_o_mas": 0.714,
+        "diferencias_reales_de_5pts_o_mas": 84,
+        "magnitud_simulada_sobre_real_mediana": 0.791
+      },
+      "sexo": {
+        "correlacion_diferencias": -0.106,
+        "acuerdo_de_signo_en_diferencias_reales_de_5pts_o_mas": 0.613,
+        "diferencias_reales_de_5pts_o_mas": 31,
+        "magnitud_simulada_sobre_real_mediana": 1.517
+      },
+      "zona": {
+        "correlacion_diferencias": 0.006,
+        "acuerdo_de_signo_en_diferencias_reales_de_5pts_o_mas": 0.389,
+        "diferencias_reales_de_5pts_o_mas": 36,
+        "magnitud_simulada_sobre_real_mediana": 1.255
+      },
+      "todos": {
+        "correlacion_diferencias": 0.359,
+        "acuerdo_de_signo_en_diferencias_reales_de_5pts_o_mas": 0.635,
+        "diferencias_reales_de_5pts_o_mas": 233,
+        "magnitud_simulada_sobre_real_mediana": 1.272
+      }
+    },
+    "velum_T5": {
+      "edad": {
+        "correlacion_diferencias": 0.562,
+        "acuerdo_de_signo_en_diferencias_reales_de_5pts_o_mas": 0.707,
+        "diferencias_reales_de_5pts_o_mas": 82,
+        "magnitud_simulada_sobre_real_mediana": 0.448
+      },
+      "gse": {
+        "correlacion_diferencias": 0.392,
+        "acuerdo_de_signo_en_diferencias_reales_de_5pts_o_mas": 0.738,
+        "diferencias_reales_de_5pts_o_mas": 84,
+        "magnitud_simulada_sobre_real_mediana": 0.456
+      },
+      "sexo": {
+        "correlacion_diferencias": -0.099,
+        "acuerdo_de_signo_en_diferencias_reales_de_5pts_o_mas": 0.581,
+        "diferencias_reales_de_5pts_o_mas": 31,
+        "magnitud_simulada_sobre_real_mediana": 0.652
+      },
+      "zona": {
+        "correlacion_diferencias": 0.048,
+        "acuerdo_de_signo_en_diferencias_reales_de_5pts_o_mas": 0.389,
+        "diferencias_reales_de_5pts_o_mas": 36,
+        "magnitud_simulada_sobre_real_mediana": 0.669
+      },
+      "todos": {
+        "correlacion_diferencias": 0.426,
+        "acuerdo_de_signo_en_diferencias_reales_de_5pts_o_mas": 0.652,
+        "diferencias_reales_de_5pts_o_mas": 233,
+        "magnitud_simulada_sobre_real_mediana": 0.524
+      }
+    },
+    "subq": {
+      "edad": {
+        "correlacion_diferencias": 0.566,
+        "acuerdo_de_signo_en_diferencias_reales_de_5pts_o_mas": 0.634,
+        "diferencias_reales_de_5pts_o_mas": 82,
+        "magnitud_simulada_sobre_real_mediana": 0.744
+      },
+      "gse": {
+        "correlacion_diferencias": 0.587,
+        "acuerdo_de_signo_en_diferencias_reales_de_5pts_o_mas": 0.845,
+        "diferencias_reales_de_5pts_o_mas": 84,
+        "magnitud_simulada_sobre_real_mediana": 1.129
+      },
+      "sexo": {
+        "correlacion_diferencias": 0.191,
+        "acuerdo_de_signo_en_diferencias_reales_de_5pts_o_mas": 0.613,
+        "diferencias_reales_de_5pts_o_mas": 31,
+        "magnitud_simulada_sobre_real_mediana": 0.399
+      },
+      "zona": {
+        "correlacion_diferencias": 0.303,
+        "acuerdo_de_signo_en_diferencias_reales_de_5pts_o_mas": 0.583,
+        "diferencias_reales_de_5pts_o_mas": 36,
+        "magnitud_simulada_sobre_real_mediana": 0.552
+      },
+      "todos": {
+        "correlacion_diferencias": 0.537,
+        "acuerdo_de_signo_en_diferencias_reales_de_5pts_o_mas": 0.7,
+        "diferencias_reales_de_5pts_o_mas": 233,
+        "magnitud_simulada_sobre_real_mediana": 0.687
+      }
+    }
+  },
+  "telemetria": {
+    "llamadas": 1920,
+    "exitosas": 1919,
+    "fallidas": 1,
+    "reintentos": 7553,
+    "latencia_ms": {
+      "p50": 30942,
+      "p90": 129718,
+      "p99": 271641
+    },
+    "tokens": {
+      "entrada": 304858,
+      "salida": 21480,
+      "razonamiento": 3451
+    },
+    "contenido_nulo": 0,
+    "cortadas_por_largo": 0
+  }
+}

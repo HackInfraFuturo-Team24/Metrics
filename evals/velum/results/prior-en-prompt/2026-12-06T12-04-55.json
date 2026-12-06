@@ -1,0 +1,124 @@
+{
+  "suite": "prior-en-prompt",
+  "modelo": "inkling-2-mini",
+  "fecha": "2026-12-06T12:16:50.812Z",
+  "descripcion": "Proporciones reales en el prompt: sobre ítems de encuestas-fidelidad, Velum recibe además cómo respondió el resto de la muestra («en la población, X % eligió…», sin la propia persona) y debe ajustar por perfil. Compara contra Velum sin esa información y contra combinar las proporciones después (hibrido-proporciones).",
+  "args": {
+    "items": "3000"
+  },
+  "segundos": 715,
+  "resumen": {
+    "items": 3000,
+    "respondidos": 3000,
+    "metricas": {
+      "solo_proporciones_reales": {
+        "n": 3000,
+        "log_loss": 1.1298,
+        "acierto": 0.5353,
+        "brier": 0.5697,
+        "ece": 0.034,
+        "preguntas": 25,
+        "tvd_media": 0.1287,
+        "linea_base_mayoria": 0.606
+      },
+      "velum_sin_proporciones_T1": {
+        "n": 3000,
+        "log_loss": 3.1511,
+        "acierto": 0.42,
+        "brier": 0.9523,
+        "ece": 0.4274,
+        "preguntas": 25,
+        "tvd_media": 0.3681,
+        "linea_base_mayoria": 0.606
+      },
+      "velum_con_proporciones_en_prompt_T1": {
+        "n": 3000,
+        "log_loss": 2.5585,
+        "acierto": 0.475,
+        "brier": 0.8262,
+        "ece": 0.3504,
+        "preguntas": 25,
+        "tvd_media": 0.3689,
+        "linea_base_mayoria": 0.606
+      },
+      "velum_sin_proporciones_T3": {
+        "n": 3000,
+        "log_loss": 1.5041,
+        "acierto": 0.42,
+        "brier": 0.7466,
+        "ece": 0.2142,
+        "preguntas": 25,
+        "tvd_media": 0.3395,
+        "linea_base_mayoria": 0.606
+      },
+      "velum_con_proporciones_en_prompt_T3": {
+        "n": 3000,
+        "log_loss": 1.3511,
+        "acierto": 0.475,
+        "brier": 0.6695,
+        "ece": 0.1366,
+        "preguntas": 25,
+        "tvd_media": 0.3152,
+        "linea_base_mayoria": 0.606
+      },
+      "velum_sin_proporciones_T5": {
+        "n": 3000,
+        "log_loss": 1.3361,
+        "acierto": 0.42,
+        "brier": 0.683,
+        "ece": 0.0885,
+        "preguntas": 25,
+        "tvd_media": 0.3328,
+        "linea_base_mayoria": 0.606
+      },
+      "velum_con_proporciones_en_prompt_T5": {
+        "n": 3000,
+        "log_loss": 1.2549,
+        "acierto": 0.475,
+        "brier": 0.6397,
+        "ece": 0.0376,
+        "preguntas": 25,
+        "tvd_media": 0.3208,
+        "linea_base_mayoria": 0.606
+      },
+      "velum_sin_proporciones_T6": {
+        "n": 3000,
+        "log_loss": 1.3217,
+        "acierto": 0.42,
+        "brier": 0.6742,
+        "ece": 0.0494,
+        "preguntas": 25,
+        "tvd_media": 0.3366,
+        "linea_base_mayoria": 0.606
+      },
+      "velum_con_proporciones_en_prompt_T6": {
+        "n": 3000,
+        "log_loss": 1.2564,
+        "acierto": 0.475,
+        "brier": 0.6396,
+        "ece": 0.0357,
+        "preguntas": 25,
+        "tvd_media": 0.3259,
+        "linea_base_mayoria": 0.606
+      }
+    }
+  },
+  "telemetria": {
+    "llamadas": 3000,
+    "exitosas": 3000,
+    "fallidas": 0,
+    "reintentos": 1079,
+    "latencia_ms": {
+      "p50": 10873,
+      "p90": 22778,
+      "p99": 73930
+    },
+    "tokens": {
+      "entrada": 691056,
+      "salida": 35364,
+      "razonamiento": 5841
+    },
+    "contenido_nulo": 0,
+    "cortadas_por_largo": 0
+  }
+}

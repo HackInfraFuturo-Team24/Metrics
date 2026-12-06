@@ -1,0 +1,45 @@
+{
+  "suite": "tool-calling",
+  "modelo": "inkling-2-mini",
+  "fecha": "2026-12-06T10:54:05.518Z",
+  "descripcion": "Llamadas a herramientas estilo OpenAI (tools/tool_choice): acepta el parámetro, elige la función correcta y arma argumentos exactos. Set propio con llamadas esperadas deterministas.",
+  "args": {
+    "limit": "60",
+    "efforts": "none"
+  },
+  "segundos": 175,
+  "resumen": {
+    "casos": 60,
+    "por_esfuerzo": {
+      "none": {
+        "n": 60,
+        "exactitud": 0.75,
+        "funcion_correcta": 0.688,
+        "args_exactos": 0.688,
+        "json_invalido": 0,
+        "llamadas_de_mas_sin_necesidad": 0,
+        "fallas_api": 0,
+        "latencia_media_ms": 33477
+      }
+    },
+    "ejemplo_error_api": null
+  },
+  "telemetria": {
+    "llamadas": 60,
+    "exitosas": 60,
+    "fallidas": 0,
+    "reintentos": 350,
+    "latencia_ms": {
+      "p50": 19340,
+      "p90": 88724,
+      "p99": 166785
+    },
+    "tokens": {
+      "entrada": 32296,
+      "salida": 2902,
+      "razonamiento": 117
+    },
+    "contenido_nulo": 19,
+    "cortadas_por_largo": 0
+  }
+}

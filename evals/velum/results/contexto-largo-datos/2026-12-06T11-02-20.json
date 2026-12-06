@@ -1,0 +1,240 @@
+{
+  "suite": "contexto-largo-datos",
+  "modelo": "inkling-2-mini",
+  "fecha": "2026-12-06T11:23:40.106Z",
+  "descripcion": "Contexto largo con datos reales: Velum recibe tablas completas de Supabase como CSV (de ~10 mil a ~800 mil tokens) y responde preguntas de conteo, suma, máximo y búsqueda cuya respuesta exacta sale de SQL. Mide exactitud según el tamaño del contexto y el esfuerzo de razonamiento.",
+  "args": {
+    "esfuerzos": "none,low,medium",
+    "fracciones": "0.02,0.1,0.3,1"
+  },
+  "segundos": 1280,
+  "resumen": {
+    "llamadas": 372,
+    "respondidas": 372,
+    "fallidas": 0,
+    "errores": [],
+    "max_tokens_entrada_aceptado": 550073,
+    "por_esfuerzo_y_tamano": {
+      "none · 2%": {
+        "n": 28,
+        "exactas": 0.714,
+        "tokens_entrada_medio": 4539,
+        "contenido_nulo": 0
+      },
+      "low · 2%": {
+        "n": 28,
+        "exactas": 0.964,
+        "tokens_entrada_medio": 4541,
+        "contenido_nulo": 0
+      },
+      "medium · 2%": {
+        "n": 28,
+        "exactas": 1,
+        "tokens_entrada_medio": 4541,
+        "contenido_nulo": 0
+      },
+      "none · 10%": {
+        "n": 32,
+        "exactas": 0.469,
+        "tokens_entrada_medio": 19175,
+        "contenido_nulo": 0
+      },
+      "low · 10%": {
+        "n": 32,
+        "exactas": 1,
+        "tokens_entrada_medio": 19177,
+        "contenido_nulo": 0
+      },
+      "medium · 10%": {
+        "n": 32,
+        "exactas": 0.969,
+        "tokens_entrada_medio": 19177,
+        "contenido_nulo": 0
+      },
+      "none · 30%": {
+        "n": 32,
+        "exactas": 0.375,
+        "tokens_entrada_medio": 57649,
+        "contenido_nulo": 3
+      },
+      "low · 30%": {
+        "n": 32,
+        "exactas": 0.875,
+        "tokens_entrada_medio": 57651,
+        "contenido_nulo": 0
+      },
+      "medium · 30%": {
+        "n": 32,
+        "exactas": 0.969,
+        "tokens_entrada_medio": 57651,
+        "contenido_nulo": 0
+      },
+      "none · tabla completa": {
+        "n": 32,
+        "exactas": 0.344,
+        "tokens_entrada_medio": 196999,
+        "contenido_nulo": 1
+      },
+      "low · tabla completa": {
+        "n": 32,
+        "exactas": 0.625,
+        "tokens_entrada_medio": 197001,
+        "contenido_nulo": 3
+      },
+      "medium · tabla completa": {
+        "n": 32,
+        "exactas": 0.531,
+        "tokens_entrada_medio": 197001,
+        "contenido_nulo": 11
+      }
+    },
+    "por_tipo_de_pregunta": {
+      "none · conteo": {
+        "n": 44,
+        "exactas": 0.409,
+        "tokens_entrada_medio": 77715,
+        "contenido_nulo": 1
+      },
+      "low · conteo": {
+        "n": 44,
+        "exactas": 0.886,
+        "tokens_entrada_medio": 77717,
+        "contenido_nulo": 1
+      },
+      "medium · conteo": {
+        "n": 44,
+        "exactas": 0.841,
+        "tokens_entrada_medio": 77717,
+        "contenido_nulo": 5
+      },
+      "none · moda": {
+        "n": 22,
+        "exactas": 0.545,
+        "tokens_entrada_medio": 77710,
+        "contenido_nulo": 2
+      },
+      "low · moda": {
+        "n": 22,
+        "exactas": 0.727,
+        "tokens_entrada_medio": 77712,
+        "contenido_nulo": 1
+      },
+      "medium · moda": {
+        "n": 22,
+        "exactas": 0.864,
+        "tokens_entrada_medio": 77712,
+        "contenido_nulo": 2
+      },
+      "none · maximo": {
+        "n": 17,
+        "exactas": 0.529,
+        "tokens_entrada_medio": 43434,
+        "contenido_nulo": 0
+      },
+      "low · maximo": {
+        "n": 17,
+        "exactas": 0.941,
+        "tokens_entrada_medio": 43436,
+        "contenido_nulo": 1
+      },
+      "medium · maximo": {
+        "n": 17,
+        "exactas": 1,
+        "tokens_entrada_medio": 43436,
+        "contenido_nulo": 0
+      },
+      "none · suma_filtrada": {
+        "n": 17,
+        "exactas": 0.353,
+        "tokens_entrada_medio": 43441,
+        "contenido_nulo": 1
+      },
+      "low · suma_filtrada": {
+        "n": 17,
+        "exactas": 0.824,
+        "tokens_entrada_medio": 43443,
+        "contenido_nulo": 0
+      },
+      "medium · suma_filtrada": {
+        "n": 17,
+        "exactas": 0.824,
+        "tokens_entrada_medio": 43443,
+        "contenido_nulo": 3
+      },
+      "none · aguja": {
+        "n": 12,
+        "exactas": 0.833,
+        "tokens_entrada_medio": 95141,
+        "contenido_nulo": 0
+      },
+      "low · aguja": {
+        "n": 12,
+        "exactas": 1,
+        "tokens_entrada_medio": 95143,
+        "contenido_nulo": 0
+      },
+      "medium · aguja": {
+        "n": 12,
+        "exactas": 1,
+        "tokens_entrada_medio": 95143,
+        "contenido_nulo": 0
+      },
+      "none · total_filas": {
+        "n": 12,
+        "exactas": 0.25,
+        "tokens_entrada_medio": 95146,
+        "contenido_nulo": 0
+      },
+      "low · total_filas": {
+        "n": 12,
+        "exactas": 0.833,
+        "tokens_entrada_medio": 95148,
+        "contenido_nulo": 0
+      },
+      "medium · total_filas": {
+        "n": 12,
+        "exactas": 0.667,
+        "tokens_entrada_medio": 95148,
+        "contenido_nulo": 1
+      }
+    },
+    "por_tabla": {
+      "seia (2129 filas)": {
+        "n": 135,
+        "exactas": 0.778,
+        "tokens_entrada_medio": 41207,
+        "contenido_nulo": 7
+      },
+      "paraderos (12623 filas)": {
+        "n": 66,
+        "exactas": 0.727,
+        "tokens_entrada_medio": 177622,
+        "contenido_nulo": 1
+      },
+      "colegios (2813 filas)": {
+        "n": 171,
+        "exactas": 0.696,
+        "tokens_entrada_medio": 54869,
+        "contenido_nulo": 10
+      }
+    }
+  },
+  "telemetria": {
+    "llamadas": 372,
+    "exitosas": 372,
+    "fallidas": 0,
+    "reintentos": 2141,
+    "latencia_ms": {
+      "p50": 22003,
+      "p90": 93040,
+      "p99": 201619
+    },
+    "tokens": {
+      "entrada": 26668645,
+      "salida": 1337741,
+      "razonamiento": 1324145
+    },
+    "contenido_nulo": 18,
+    "cortadas_por_largo": 41
+  }
+}
