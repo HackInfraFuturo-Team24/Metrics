@@ -54,7 +54,7 @@ Caveats:
 
 | Table | Content | Source |
 |---|---|---|
-| `consultas_ciudadanas` + `consultas_ciudadanas_resultados` | Real municipal consultations. Today: **Puente Alto, January 2026**, *"¿Qué se debería hacer con el comercio ambulante en la Plaza de Puente Alto?"*: Retirarlo 59.2 %, Regularlo 37.1 %, Mantenerlo 3.7 % (10,887 votes), plus the participants' profile by gender, age, education and sector. The municipality does not publish votes by group | Puente Alto open data portal (PDDL) |
+| `consultas_ciudadanas` + `consultas_ciudadanas_resultados` | 5 real municipal consultations in Santiago: **Puente Alto, Jan 2026** (street vendors in the Plaza de Puente Alto: Retirarlo 59.2 %, Regularlo 37.1 %, Mantenerlo 3.7 %, 10,887 votes, plus participants by gender, age, education and sector); **La Reina, Aug 2024** (design of a new park on an abandoned lot: Propuesta B 38.4 % of 8,746 votes); **Providencia**, Parque Bustamante amphitheater (keep 124 vs. remove 85, plus preferred new uses) and Barrio El Aguilucho height limit (keep 3 floors 165 vs. raise to 5 floors 62), both without a year in the source; **Renca, Jan 2025** (3,165 residents choosing priority projects, votes by theme: lighting in plazas, video surveillance, solar panels, *plazas a 15 minutos*…). No municipality publishes votes by group | Puente Alto open data portal (PDDL); official pages of La Reina, Providencia and Corporación Ciudades/Renca (URL in each row) |
 | `casos_conflicto_urbano` | 5 documented cases of residents reacting to malls or commerce in parks in Santiago, with votes, arguments for and against, outcome and source URLs: Jardines de Colón 2010 (65.7 % rejection), Parque Los Dominicos 2011 (81 % rejection), Mall Plaza Egaña 2011, Parque Araucano 2012, Mall Vivo Ñuñoa 2017 | Press and universities, curated by hand (`scripts/cargar_casos_conflicto.mjs`) |
 
 Use these to check whether simulated residents react in proportions and with arguments similar to real ones.
@@ -93,7 +93,7 @@ where extensions.st_dwithin(c.geom::extensions.geography, p.g, 1000);
 
 - Only the RM and the useful variables are uploaded; large files (CASEN is 1.6 GB, ENUSC 276 MB) are read locally and never stored whole. The database used about 155 MB of 500 MB on 2026-12-06 (all tables, including teammates' census and croma tables).
 - `scripts/lib/comun.mjs` (batch upserts, ArcGIS paging, CSV/XLSX/ZIP readers, `registro_cargas` checks), `scripts/lib/stata.mjs` (Stata `.dta` reader that can read selected columns and filter rows) and `scripts/lib/rds.mjs` (R `.rds` reader with lazy columns and haven labels) have no dependencies; Node 20 or later is enough.
-- Not loaded yet: the Encuesta de Calidad de Vida Urbana 2018 (MINVU, SPSS/Stata).
+- Not loaded: the Encuesta de Calidad de Vida Urbana 2015/2018 (MINVU). The only server that hosted its files (calidaddevida.colabora.minvu.cl) no longer exists and no mirror was found.
 
 ## Interpreting results
 
