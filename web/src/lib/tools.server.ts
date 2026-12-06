@@ -30,7 +30,7 @@ const clip = (value: unknown) => {
 export const tools = {
   catalogoDatos: tool({
     description:
-      'Lista las tablas y vistas cargadas en la base (esquemas public y data) con filas aproximadas y descripción. Úsala para saber qué datos existen antes de responder.',
+      'Lista las tablas y vistas cargadas en la base (esquemas public, data y croma) con filas aproximadas y descripción. Úsala para saber qué datos existen antes de responder.',
     inputSchema: z.object({}),
     execute: async () => ({ tablas: await listTables() }),
   }),
