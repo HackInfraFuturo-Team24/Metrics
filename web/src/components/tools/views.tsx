@@ -570,7 +570,7 @@ function AgentCard({ agent, options }: { agent: Explained; options: string[] }) 
         <dl className="agent-compare small">
           {agent.subq && (
             <div>
-              <dt>SubQ independiente</dt>
+              <dt>Modelo de agentes, independiente</dt>
               <dd>
                 <b style={{ color: colorFor(agent.subq, options) }}>●</b> {agent.subq}
               </dd>
@@ -727,8 +727,9 @@ function ExplainedList({ output }: { output: Simulation }) {
     <div className="explained-list">
       {output.coherencia !== null && (
         <p className="muted small">
-          Los agentes de esta lista deciden y explican con Haiku. En la muestra, Haiku y SubQ
-          coincidieron en la postura inicial en {percent.format(output.coherencia)} de los casos.
+          Los agentes de esta lista deciden y explican con Haiku. En la muestra, Haiku y{' '}
+          {output.modelo} coincidieron en la postura inicial en {percent.format(output.coherencia)}{' '}
+          de los casos.
         </p>
       )}
       {output.filtro && (
@@ -748,7 +749,7 @@ function ExplainedList({ output }: { output: Simulation }) {
         <ul className="muted small">
           {output.contraste_subq.map((c) => (
             <li key={c.postura}>
-              SubQ puso a {c.subq} de esta muestra en «{c.postura}»; al dar razones,{' '}
+              {output.modelo} puso a {c.subq} de esta muestra en «{c.postura}»; al dar razones,{' '}
               {c.sostuvieron === 0
                 ? 'ninguno la sostuvo'
                 : `${c.sostuvieron} la ${c.sostuvieron === 1 ? 'sostuvo' : 'sostuvieron'}`}
@@ -909,9 +910,10 @@ function Method({ output }: { output: Simulation }) {
       )}
       <p>
         Cada agente decide con Haiku y su postura cuenta solo si cita una respuesta real de su
-        persona parecida y pasa el filtro de sentido común; si no, queda «Sin respaldo». SubQ da una
-        postura independiente para comparar. En la conversación, cada agente escucha a cuatro
-        vecinos de su anillo y solo cambia si el cambio sigue calzando con cómo le afecta.
+        persona parecida y pasa el filtro de sentido común; si no, queda «Sin respaldo».{' '}
+        {output.modelo} da una postura independiente para comparar. En la conversación, cada agente
+        escucha a cuatro vecinos de su anillo y solo cambia si el cambio sigue calzando con cómo le
+        afecta.
       </p>
       {output.fallas > 0 && <p>Llamadas fallidas: {output.fallas}.</p>}
     </div>
@@ -943,7 +945,7 @@ export function ProjectSimulationView({ output }: { output: ToolOutput<'simularP
           {output.espacial ? `por distancia, ${output.comuna}` : `vecinos de ${output.comuna}`}
         </span>
         <span className="sim-engines muted small">
-          <Icon name="agents" /> Haiku + SubQ
+          <Icon name="agents" /> Haiku + {output.modelo}
         </span>
       </header>
       <div className="sim-status-slot">
@@ -1129,7 +1131,7 @@ export function BacktestView({ output }: { output: ToolOutput<'validarConCasosRe
         <span className="pill sim">Validación</span>
         {output.desde_cache ? <span className="pill positive">Desde caché</span> : null}{' '}
         {casos.length} votaciones reales · {output.agentes} agentes por caso · {output.rondas}{' '}
-        rondas · SubQ Snap 1.3
+        rondas · {output.modelo}
       </p>
       {resumen.casos > 0 && (
         <div className="facts">

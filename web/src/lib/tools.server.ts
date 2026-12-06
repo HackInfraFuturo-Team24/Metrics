@@ -5,6 +5,7 @@ import { listTables } from './catalog.server'
 import { CROSS_SURVEYS, type CrossSurvey } from './crossing.server'
 import { readOnly } from './db.server'
 import {
+  agentKey,
   askSubq,
   askVelum,
   type AgentAnswer,
@@ -154,7 +155,7 @@ function surroundings(lat: number, lon: number, radio_m: number, lugar?: string)
   })
 }
 
-async function projectContext(lat: number | undefined, lon: number | undefined) {
+export async function projectContext(lat: number | undefined, lon: number | undefined) {
   if (lat === undefined || lon === undefined) return 'Sin datos de entorno.'
   const facts: string[] = []
   try {
@@ -419,7 +420,7 @@ export const tools = {
 
   simularPanel: tool({
     description:
-      'Calibración, no proyectos: toma personas reales al azar de una encuesta con microdatos, le pide a un modelo que responda la pregunta como cada una y compara con lo que esas mismas personas respondieron. modelo subq (SubQ Snap): hasta 40 agentes en paralelo, con probabilidades. modelo velum: hasta 8 agentes, uno a la vez. Para reacciones a un proyecto usa simularProyecto.',
+      'Calibración, no proyectos: toma personas reales al azar de una encuesta con microdatos, le pide a un modelo que responda la pregunta como cada una y compara con lo que esas mismas personas respondieron. Con subq (SubQ Snap) o velum (Velum Inkling 2 Mini, sin costo), hasta 40 agentes en paralelo, con probabilidades. Para reacciones a un proyecto usa simularProyecto.',
     inputSchema: z.object({
       encuesta: z.enum(WITH_RESPONSES),
       variable: z.string().describe('Código de la variable, tal como lo devuelve buscarPreguntas'),
@@ -447,7 +448,6 @@ export const tools = {
           variable,
         }
       }
-      const size = modelo === 'velum' ? Math.min(agentes, 8) : agentes
       const sample = await readOnly(async (sql) => {
         let edition = edicion?.replace(/\D/g, '') || undefined
         if (!edition && survey.edition) {
@@ -471,7 +471,7 @@ export const tools = {
           from public.${sql(responses)} r
           where r.respuestas ? ${variable} ${byEdition('r')}
           order by random()
-          limit ${size}`
+          limit ${agentes}`
         return { edition, meta, rows }
       })
       const labels = sample.meta?.etiquetas ?? {}
@@ -489,25 +489,13 @@ export const tools = {
         real: labels[row.codigo] ?? row.codigo,
       }))
       const ask = modelo === 'subq' ? askSubq : askVelum
-      const results: (AgentAnswer | Error)[] = []
-      if (modelo === 'subq') {
-        const settled = await Promise.allSettled(
+      const results: (AgentAnswer | Error)[] = (
+        await Promise.allSettled(
           personas.map((persona) =>
             ask(encuesta, sample.meta!.pregunta, options, persona, { signal: abortSignal }),
           ),
         )
-        for (const r of settled)
-          results.push(r.status === 'fulfilled' ? r.value : (r.reason as Error))
-      } else {
-        for (const persona of personas) {
-          if (abortSignal?.aborted) break
-          results.push(
-            await ask(encuesta, sample.meta.pregunta, options, persona, {
-              signal: abortSignal,
-            }).catch((e: Error) => e),
-          )
-        }
-      }
+      ).map((r) => (r.status === 'fulfilled' ? r.value : (r.reason as Error)))
       const answered = results.flatMap((r, i) =>
         r instanceof Error ? [] : [{ answer: r, persona: personas[i] }],
       )
@@ -554,7 +542,7 @@ export const tools = {
 
   simularProyecto: tool({
     description:
-      'Úsala para cualquier «¿qué pasa si…?» sobre un proyecto en la Región Metropolitana. Flujo agéntico tipo paper (arXiv 2506.12078), con cruce de datos reales. Con lat y lon arma el panel por distancia: al frente (0–300 m), el barrio (300 m–1 km), el resto de la comuna y, si das contraste, otra comuna lejana. Cada agente toma vivienda, tenencia y transporte del censo 2024 de una manzana real, edad y educación de una persona de la CASEN 2024 de su comuna y, con valores, las respuestas reales de una persona parecida en las encuestas que elijas (CEP, ENMA, ENUSC, INJUV, EBS). Con valores también calibra el tema: mide si el modelo acierta lo que respondieron personas reales. Una muestra de agentes explica su postura con Haiku. SubQ recoge la postura y la hace evolucionar en rondas donde cada agente escucha a gente de su anillo y sus razones. Tarda 1 a 2 minutos con 200 agentes.',
+      'Úsala para cualquier «¿qué pasa si…?» sobre un proyecto en la Región Metropolitana. Flujo agéntico tipo paper (arXiv 2506.12078), con cruce de datos reales. Con lat y lon arma el panel por distancia: al frente (0–300 m), el barrio (300 m–1 km), el resto de la comuna y, si das contraste, otra comuna lejana. Cada agente toma vivienda, tenencia y transporte del censo 2024 de una manzana real, edad y educación de una persona de la CASEN 2024 de su comuna y, con valores, las respuestas reales de una persona parecida en las encuestas que elijas (CEP, ENMA, ENUSC, INJUV, EBS). Con valores también calibra el tema: mide si el modelo acierta lo que respondieron personas reales. Una muestra de agentes explica su postura con Haiku. El modelo de agentes (SubQ o Velum) recoge la postura y la hace evolucionar en rondas donde cada agente escucha a gente de su anillo y sus razones. Tarda 1 a 2 minutos con 200 agentes.',
     inputSchema: z.object({
       proyecto: z.string().describe('Descripción breve y factual del proyecto'),
       comuna: z
@@ -606,6 +594,12 @@ export const tools = {
         .describe(
           'Semilla de la red de conversación y del muestreo de vecinos. No fija quiénes son los agentes ni sus respuestas: dos corridas con la misma semilla no son las mismas personas',
         ),
+      modelo: z
+        .enum(['subq', 'velum'])
+        .default('subq')
+        .describe(
+          'Modelo de los agentes: subq (SubQ Snap) o velum (Velum Inkling 2 Mini, sin costo)',
+        ),
     }),
     execute: async function* (
       {
@@ -620,11 +614,14 @@ export const tools = {
         agentes,
         rondas,
         semilla,
+        modelo,
       },
       { abortSignal },
     ) {
-      if (!subqKey()) {
-        yield { error: 'Falta SUBQ_API_KEY en el .env.' }
+      if (!agentKey(modelo)) {
+        yield {
+          error: `Falta ${modelo === 'velum' ? 'VELUM_API_KEY' : 'SUBQ_API_KEY'} en el .env.`,
+        }
         return
       }
       try {
@@ -645,6 +642,7 @@ export const tools = {
           opciones,
           semilla,
           signal: abortSignal,
+          modelo,
         })
       } catch (error) {
         console.warn('simularProyecto failed', String(error).slice(0, 300))
@@ -661,14 +659,26 @@ export const tools = {
       agentes: z.number().int().min(20).max(200).default(100),
       rondas: z.number().int().min(0).max(5).default(2),
       forzar: z.boolean().optional().describe('Ignora la caché reciente y vuelve a correr'),
+      modelo: z
+        .enum(['subq', 'velum'])
+        .default('subq')
+        .describe(
+          'Modelo de los agentes: subq (SubQ Snap) o velum (Velum Inkling 2 Mini, sin costo)',
+        ),
     }),
-    execute: async function* ({ agentes, rondas, forzar }, { abortSignal }) {
-      if (!subqKey()) {
-        yield { error: 'Falta SUBQ_API_KEY en el .env.' }
+    execute: async function* ({ agentes, rondas, forzar, modelo }, { abortSignal }) {
+      if (!agentKey(modelo)) {
+        yield {
+          error: `Falta ${modelo === 'velum' ? 'VELUM_API_KEY' : 'SUBQ_API_KEY'} en el .env.`,
+        }
         return
       }
       try {
-        yield* backtest(projectContext, agentes, rondas, { signal: abortSignal, force: forzar })
+        yield* backtest(projectContext, agentes, rondas, {
+          signal: abortSignal,
+          force: forzar,
+          modelo,
+        })
       } catch (error) {
         console.warn('validarConCasosReales failed', String(error).slice(0, 300))
         yield { error: String(error).slice(0, 240) }
@@ -679,6 +689,7 @@ export const tools = {
       value:
         output && 'casos' in output
           ? {
+              modelo: output.modelo,
               resumen: {
                 casos_evaluados: output.resumen.casos,
                 aciertos_opcion_ganadora: output.resumen.aciertos,

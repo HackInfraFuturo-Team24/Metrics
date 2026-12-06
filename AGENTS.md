@@ -34,8 +34,10 @@ El objetivo es que el mismo error no se repita. Al corregir un error de un agent
 | Chat de `web/` (tools, streaming) | Claude Haiku 5.5, API normal | Necesita responder en vivo y llamar tools. |
 | Respuestas de encuesta y validación de agentes | SubQ Snap | El más barato, 100 llamadas en paralelo, elige alternativa y da la probabilidad de cada una. |
 | Reacciones en texto libre de la demo | Claude Haiku 5.5, Batch API | La mitad del precio en batch. |
-| Comparación | Velum | Solo ejecuciones chicas: corre una llamada a la vez. |
+| Agentes sin costo y comparación con SubQ | Velum (Inkling 2 Mini) | OpenAI-compatible. Medido el 6 dic 2026: 32 llamadas simultáneas, unas 360 por minuto, 50M tokens por minuto, contexto de 1M. Da probabilidades por alternativa con logprobs (`velumChoice`). |
 
 ## Errores conocidos
 
+- Velum (Inkling 2 Mini) razona por defecto: con `max_tokens` chico devuelve `content: null`. Para elegir una alternativa usa `reasoning_effort: 'none'`, `structured_outputs.choice` y logprobs, como `velumChoice`. Con razonamiento y salida JSON larga, dale `max_tokens` de sobra o el JSON queda cortado. Pasadas ~360 llamadas por minuto responde 429.
+- El pooler de sesión de Supabase (puerto 5432 de las `PG*`) acepta una sola conexión por usuario: un script que abre dos a la vez falla con `EMAXCONNSESSION`. Para concurrencia usa el pooler de transacciones (puerto 6543) con `prepare=false`, como `evals/velum/suites/app/cloudflare-workers.mjs`.
 - `web/` lee Supabase por Hyperdrive (binding `HYPERDRIVE`): un Worker no confía en la CA de Supabase y falla con `TLS_HANDSHAKE_FAILED` si abre el socket directo. En local, `vite.config.ts` arma la conexión de Hyperdrive con las `PG*` del `.env`. Los scripts de carga usan la API (`SUPABASE_*`). No mezcles: la app no necesita las llaves de la API.

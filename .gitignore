@@ -11,3 +11,7 @@ node_modules/
 # Datos descargados
 data/raw/
 .DS_Store
+
+# Evals: salidas por ítem (contienen microdatos de encuestas)
+evals/velum/runs/
+evals/velum/bench/data/

@@ -68,25 +68,6 @@ export function subqRequest(
   }
 }
 
-export function velumRequest(
-  encuesta: string,
-  pregunta: string,
-  options: string[],
-  persona: Persona,
-) {
-  return {
-    model: VELUM_MODEL,
-    max_tokens: 1024,
-    messages: [
-      { role: 'system', content: context(encuesta, persona.perfil) },
-      {
-        role: 'user',
-        content: `${pregunta}\nAlternativas:\n${options.map((o) => `- ${o}`).join('\n')}\nResponde solo con el texto exacto de una alternativa.`,
-      },
-    ],
-  }
-}
-
 // SubQ allows 1,200 requests/min per organization and sends no Retry-After, so calls are spaced and 429/5xx retried.
 const SUBQ_INTERVAL_MS = 55
 let nextSlot = 0
@@ -148,28 +129,95 @@ export async function askVelum(
   options: string[],
   persona: Persona,
   call?: CallOptions,
+): Promise<AgentAnswer> {
+  return velumChoice(context(encuesta, persona.perfil), pregunta, options, call)
+}
+
+// Measured 2026-12-06: Velum allows 32 concurrent requests and ~360 per minute (429 with retry-after 1 s past that).
+const VELUM_INTERVAL_MS = 170
+let velumSlot = 0
+const LETTERS = 'ABCDEFGHIJKLMNOPQRSTUVWXYZ'
+// Fitted on 5,000 real CEP 96 answers (one call each): T=5 gives the lowest distance between
+// simulated and real answer shares (28.3% vs 39.5% at T=1); SubQ on the same answers: 24.9%.
+const VELUM_TEMPERATURE = 5
+
+type Logprob = {
+  token: string
+  logprob: number
+  top_logprobs?: { token: string; logprob: number }[]
+}
+
+// Velum has no choice endpoint: options become letters, the answer is forced to one letter and its
+// probabilities come from the logprobs of that token, divided by a temperature because without
+// reasoning the model puts ~0.96 on one option whatever the persona.
+export async function velumChoice(
+  state: string,
+  instructions: string,
+  options: string[],
+  call?: CallOptions,
 ) {
+  const letters = options.map((_, i) => LETTERS[i])
   for (let attempt = 0; ; attempt++) {
     if (call?.signal?.aborted) throw abortError()
+    const now = Date.now()
+    velumSlot = Math.max(velumSlot, now) + VELUM_INTERVAL_MS
+    await sleep(velumSlot - VELUM_INTERVAL_MS - now, call?.signal)
     const response = await fetch(VELUM_URL, {
       method: 'POST',
       headers: { Authorization: `Bearer ${velumKey()}`, 'Content-Type': 'application/json' },
       signal: withTimeout(call?.signal, 35_000),
-      body: JSON.stringify(velumRequest(encuesta, pregunta, options, persona)),
+      body: JSON.stringify({
+        model: VELUM_MODEL,
+        max_tokens: 64,
+        reasoning_effort: 'none',
+        logprobs: true,
+        top_logprobs: 20,
+        structured_outputs: { choice: letters },
+        messages: [
+          { role: 'system', content: state },
+          {
+            role: 'user',
+            content: `${instructions}\n${options.map((o, i) => `${letters[i]}. ${o}`).join('\n')}\nResponde solo con la letra.`,
+          },
+        ],
+      }),
     })
-    if ((response.status === 429 || response.status >= 500) && attempt < 3) {
+    if ((response.status === 429 || response.status >= 500) && attempt < 10) {
       call?.onRetry?.(attempt + 1, response.status)
-      await sleep(1000 * 2 ** attempt + Math.random() * 400, call?.signal)
+      await sleep(1000 * 2 ** Math.min(attempt, 3) + Math.random() * 500, call?.signal)
       continue
     }
     if (!response.ok)
       throw new Error(`Velum ${response.status}: ${(await response.text()).slice(0, 200)}`)
-    const data = (await response.json()) as { choices: { message: { content: string | null } }[] }
-    const text = data.choices[0]?.message.content?.trim().toLowerCase() ?? ''
-    const choice =
-      options.find((o) => text === o.toLowerCase()) ??
-      options.find((o) => text.includes(o.toLowerCase())) ??
-      null
-    return { choice, probabilities: null }
+    const data = (await response.json()) as {
+      choices: { message: { content: string | null }; logprobs?: { content: Logprob[] } | null }[]
+    }
+    const first = data.choices[0]
+    const picked = first?.message.content?.trim() ?? ''
+    const token = first?.logprobs?.content.find((t) => letters.includes(t.token.trim()))
+    const probabilities: Record<string, number> = {}
+    for (const candidate of token?.top_logprobs ?? []) {
+      const i = letters.indexOf(candidate.token.trim())
+      if (i >= 0)
+        probabilities[options[i]] =
+          (probabilities[options[i]] ?? 0) + Math.exp(candidate.logprob / VELUM_TEMPERATURE)
+    }
+    const total = Object.values(probabilities).reduce((s, p) => s + p, 0)
+    if (!total) {
+      const i = letters.indexOf(picked)
+      if (i < 0) throw new Error(`Velum respondió «${picked.slice(0, 40)}», no una letra`)
+      return { choice: options[i], probabilities: { [options[i]]: 1 } }
+    }
+    for (const option of Object.keys(probabilities)) probabilities[option] /= total
+    const choice = Object.keys(probabilities).reduce((best, o) =>
+      probabilities[o] > probabilities[best] ? o : best,
+    )
+    return { choice, probabilities }
   }
 }
+
+export type AgentModel = 'subq' | 'velum'
+export const choiceFor = (modelo: AgentModel) => (modelo === 'velum' ? velumChoice : subqChoice)
+export const agentKey = (modelo: AgentModel) => (modelo === 'velum' ? velumKey() : subqKey())
+export const agentLabel = (modelo: AgentModel) =>
+  modelo === 'velum' ? 'Velum Inkling 2 Mini' : 'SubQ Snap 1.3'

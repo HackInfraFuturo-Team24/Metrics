@@ -83,8 +83,8 @@ function models(): ModelInfo[] {
     {
       id: 'velum',
       name: 'Velum',
-      use: 'Comparación en ejecuciones chicas, una llamada a la vez',
-      status: key('VELUM_API_KEY') ? 'Conectado · simularPanel' : 'Falta VELUM_API_KEY',
+      use: 'Agentes sin costo, con probabilidades: simularPanel, simularProyecto y validación',
+      status: key('VELUM_API_KEY') ? 'Conectado · 360 llamadas/min' : 'Falta VELUM_API_KEY',
       active: key('VELUM_API_KEY'),
     },
   ]
@@ -173,7 +173,7 @@ export const getHome = createServerFn({ method: 'GET' }).handler(async () => {
       label: '¿Qué modelo imita mejor a la gente?',
       hint: 'SubQ y Velum contra respuestas reales de la CEP',
       prompt:
-        'Simula con agentes sintéticos la confianza en Carabineros de la CEP (confianza_6_h): 20 agentes con SubQ y 5 con Velum, y compáralos con lo que respondieron esas personas.',
+        'Simula con agentes sintéticos la confianza en Carabineros de la CEP (confianza_6_h): 20 agentes con SubQ y 20 con Velum, y compáralos con lo que respondieron esas personas.',
     })
     return {
       connected: true,

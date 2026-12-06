@@ -8,7 +8,7 @@ import {
   type SimEventKind,
   type SimTelemetry,
 } from './agentic'
-import { subqChoice } from './agents.server'
+import { type AgentModel, agentLabel, choiceFor } from './agents.server'
 import {
   type Answer,
   type Calibration,
@@ -653,7 +653,10 @@ export async function* simulateProject(input: {
   buscarWeb?: boolean
   semilla?: number
   signal?: AbortSignal
+  modelo?: AgentModel
 }) {
+  const modelo = input.modelo ?? 'subq'
+  const choose = choiceFor(modelo)
   const startedAt = Date.now()
   const seed =
     input.semilla ??
@@ -900,6 +903,7 @@ export async function* simulateProject(input: {
             : ('lista' as const),
       ronda: done,
       rondasTotal: input.rondas,
+      modelo: agentLabel(modelo),
       proyecto: input.proyecto,
       pregunta: question,
       opciones: shown(),
@@ -1038,13 +1042,15 @@ export async function* simulateProject(input: {
   }).finally(() => (settled = true))
   const subqFirst = Promise.all(
     agents.map((agent) => {
-      subqCalls++
-      return subqChoice(base(agent, false), question, [...options], {
+      if (modelo === 'subq') subqCalls++
+      return choose(base(agent, false), question, [...options], {
         signal: input.signal,
         onRetry: (attempt, status) => {
           retries++
           if (retries <= 8)
-            pushEvent('retry', `Reintento SubQ #${attempt} (HTTP ${status})`, { ronda: 0 })
+            pushEvent('retry', `Reintento ${agentLabel(modelo)} #${attempt} (HTTP ${status})`, {
+              ronda: 0,
+            })
         },
       }).catch(() => {
         failures++
@@ -1115,13 +1121,15 @@ export async function* simulateProject(input: {
           })
           .join('; ')
         if (told) state += ` Conversando con gente de tu entorno, escuchaste que ${told}.`
-        subqCalls++
-        return subqChoice(state, question, [...options], {
+        if (modelo === 'subq') subqCalls++
+        return choose(state, question, [...options], {
           signal: input.signal,
           onRetry: (attempt, status) => {
             retries++
             if (retries <= 8)
-              pushEvent('retry', `Reintento SubQ #${attempt} (HTTP ${status})`, { ronda: round })
+              pushEvent('retry', `Reintento ${agentLabel(modelo)} #${attempt} (HTTP ${status})`, {
+                ronda: round,
+              })
           },
         }).catch(() => {
           failures++

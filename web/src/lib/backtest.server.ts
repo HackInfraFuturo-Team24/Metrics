@@ -1,3 +1,4 @@
+import { type AgentModel, agentLabel } from './agents.server'
 import { readOnly } from './db.server'
 import { NO_MOTIVE, simulateProject } from './simulation.server'
 
@@ -172,6 +173,7 @@ type BacktestSnapshot = {
   desde_cache: boolean
   agentes: number
   rondas: number
+  modelo: string
   casos: {
     id: string
     titulo: string
@@ -214,9 +216,10 @@ export async function* backtest(
   context: (lat: number, lon: number) => Promise<string>,
   agentes: number,
   rondas: number,
-  options?: { signal?: AbortSignal; force?: boolean },
+  options?: { signal?: AbortSignal; force?: boolean; modelo?: AgentModel },
 ) {
-  const key = `${agentes}:${rondas}`
+  const modelo = options?.modelo ?? 'subq'
+  const key = `${modelo}:${agentes}:${rondas}`
   const hit = !options?.force ? cache.get(key) : undefined
   if (hit && Date.now() - hit.at < CACHE_TTL_MS) {
     yield { ...hit.snapshot, desde_cache: true }
@@ -278,6 +281,7 @@ export async function* backtest(
         // A backtest replays a past vote: the web could hand it the real result.
         buscarWeb: false,
         signal: options?.signal,
+        modelo,
       })) {
         if (options?.signal?.aborted) break
         if (snap.error !== null) {
@@ -316,6 +320,7 @@ export async function* backtest(
       desde_cache: false,
       agentes,
       rondas,
+      modelo: agentLabel(modelo),
       casos: rows,
       resumen: {
         casos: done.length,
