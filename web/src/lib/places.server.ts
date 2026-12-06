@@ -101,9 +101,9 @@ function placeQuery(
   const layer = t.layer ? sql`t.${sql(t.layer)}::text` : sql`${t.name}::text`
   const url = t.url ? sql`t.${sql(t.url)}::text` : sql`null::text`
   const folded = sql`translate(lower(concat_ws(' ', ${name}, ${detail}, ${address})), ${ACCENTS}, ${PLAIN})`
-  const matches = words
-    .map((word) => sql`${folded} like ${`%${word}%`}`)
-    .reduce((a, b) => sql`${a} and ${b}`)
+  const score = words
+    .map((word) => sql`(${folded} like ${`%${word}%`})::int`)
+    .reduce((a, b) => sql`${a} + ${b}`)
   const inComuna = comunaFilter
     ? sql`and translate(lower(${comuna}), ${ACCENTS}, ${PLAIN}) like ${`%${comunaFilter}%`}`
     : sql``
@@ -112,9 +112,11 @@ function placeQuery(
     select ${layer} as capa, ${name} as nombre, ${detail} as detalle, ${address} as direccion,
            ${comuna} as comuna, ${url} as fuente_url, ${`${t.schema}.${t.name}`}::text as tabla,
            round(extensions.st_y(${point})::numeric, 6)::float8 as lat,
-           round(extensions.st_x(${point})::numeric, 6)::float8 as lon
+           round(extensions.st_x(${point})::numeric, 6)::float8 as lon,
+           ${score} as coincidencias
     from ${sql(t.schema)}.${sql(t.name)} t
-    where t.${sql(t.geom)} is not null and ${name} is not null and ${matches} ${inComuna}
+    where t.${sql(t.geom)} is not null and ${name} is not null and ${score} > 0 ${inComuna}
+    order by ${score} desc, length(${name})
     limit ${PER_TABLE})`
 }
 
@@ -214,12 +216,16 @@ export const placeTools = {
             tabla: string
             lat: number
             lon: number
+            coincidencias: number
           }[]
-        >`select * from (${union}) r order by length(nombre) limit 20`
+        >`select * from (${union}) r order by coincidencias desc, length(nombre) limit 20`
+        const best = rows[0]?.coincidencias ?? 0
         return {
           texto,
           comuna: comuna ?? null,
-          lugares: rows.map((r) => ({ ...r, capa: r.capa.split('/').pop() ?? r.capa })),
+          lugares: rows
+            .filter((r) => r.coincidencias === best)
+            .map((r) => ({ ...r, capa: r.capa.split('/').pop() ?? r.capa })),
         }
       })
     },
@@ -241,9 +247,9 @@ export const placeTools = {
       if (!known || !words.length) return { texto, archivos: [] }
       return readOnly(async (sql) => {
         const haystack = sql`translate(lower(archivo || ' ' || coalesce(tipo, '')), ${ACCENTS}, ${PLAIN})`
-        const matches = words
-          .map((word) => sql`${haystack} like ${`%${word}%`}`)
-          .reduce((a, b) => sql`${a} and ${b}`)
+        const score = words
+          .map((word) => sql`(${haystack} like ${`%${word}%`})::int`)
+          .reduce((a, b) => sql`${a} + ${b}`)
         const archivos = await sql<
           {
             archivo: string
@@ -255,8 +261,8 @@ export const placeTools = {
         >`
           select archivo, tipo, bytes_originales::int as bytes, nullif(filas, 0) as filas, documentacion_url
           from ${sql(FILES_TABLE.schema)}.${sql(FILES_TABLE.name)}
-          where ${matches}
-          order by archivo
+          where ${score} > 0
+          order by ${score} desc, archivo
           limit 30`
         return { texto, archivos }
       })
