@@ -159,3 +159,14 @@ describe('friendlyError with a cold database link', () => {
     assert.equal(err.title, 'No se pudo conectar con el servicio')
   })
 })
+
+describe('Haiku 5.5 prices (platform.claude.com/docs/en/about-claude/pricing, 6 Dec 2026)', () => {
+  it('uses $0.10 in, $0.01 cache hits and $0.50 out per million up to 100K prompt tokens', () => {
+    assert.equal(estimateHaikuCostUsd(1_000_000 / 10, 0), 0.01)
+    assert.equal(estimateHaikuCostUsd(50_000, 100_000, 50_000), 0.0505)
+  })
+  it('switches to $0.50 / $0.05 / $2.50 when the prompt is over 100K tokens', () => {
+    assert.equal(estimateHaikuCostUsd(200_000, 10_000), 0.125)
+    assert.equal(estimateHaikuCostUsd(200_000, 0, 100_000), 0.055)
+  })
+})

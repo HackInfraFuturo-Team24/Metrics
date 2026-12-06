@@ -98,6 +98,7 @@ export const Route = createFileRoute('/api/chat')({
         let stepCount = 0
         let stepStart = runStart
         let circuitBroken = false
+        let costUsd = 0
         const spans: TraceSpan[] = []
         const activeTools = new Map<string, { name: string; startedAt: number }>()
 
@@ -156,7 +157,7 @@ export const Route = createFileRoute('/api/chat')({
             outputTokens,
             cacheReadTokens,
             reasoningTokens,
-            estimatedCostUsd: estimateHaikuCostUsd(inputTokens, outputTokens, cacheReadTokens),
+            estimatedCostUsd: Math.round(costUsd * 10_000) / 10_000,
             aborted,
             circuitBroken,
             spans: [...spans],
@@ -211,6 +212,8 @@ export const Route = createFileRoute('/api/chat')({
                 const tokensIn = part.usage.inputTokens ?? 0
                 const tokensOut = part.usage.outputTokens ?? 0
                 const cacheRead = part.usage.inputTokenDetails.cacheReadTokens ?? 0
+                const stepCost = estimateHaikuCostUsd(tokensIn, tokensOut, cacheRead)
+                costUsd += stepCost
                 spans.push({
                   id: `llm-${stepCount}`,
                   name: `Paso ${stepCount} · ${modelName}`,
@@ -221,7 +224,7 @@ export const Route = createFileRoute('/api/chat')({
                   model: modelName,
                   tokensIn,
                   tokensOut,
-                  costUsd: estimateHaikuCostUsd(tokensIn, tokensOut, cacheRead),
+                  costUsd: stepCost,
                 })
                 return undefined
               }

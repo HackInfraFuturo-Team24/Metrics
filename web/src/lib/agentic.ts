@@ -58,9 +58,13 @@ export type RunTelemetry = {
   spans: TraceSpan[]
 }
 
-const HAIKU_INPUT_PER_M = 1.0
-const HAIKU_CACHE_READ_PER_M = 0.1
-const HAIKU_OUTPUT_PER_M = 5.0
+// platform.claude.com/docs/en/about-claude/pricing and subq.ai/snap, read 6 Dec 2026. Haiku 5.5 bills a request
+// at the long-prompt rate when its input (cache reads included) passes 100K tokens; SubQ Snap output is free.
+const HAIKU_LONG_PROMPT = 100_000
+const HAIKU_RATES = {
+  short: { input: 0.1, cacheRead: 0.01, output: 0.5 },
+  long: { input: 0.5, cacheRead: 0.05, output: 2.5 },
+}
 const SUBQ_INPUT_PER_M = 0.04
 
 export function estimateHaikuCostUsd(
@@ -68,11 +72,10 @@ export function estimateHaikuCostUsd(
   outputTokens: number,
   cacheReadTokens = 0,
 ): number {
+  const rate = HAIKU_RATES[inputTokens > HAIKU_LONG_PROMPT ? 'long' : 'short']
   const uncached = Math.max(0, inputTokens - cacheReadTokens)
   const usd =
-    (uncached * HAIKU_INPUT_PER_M +
-      cacheReadTokens * HAIKU_CACHE_READ_PER_M +
-      outputTokens * HAIKU_OUTPUT_PER_M) /
+    (uncached * rate.input + cacheReadTokens * rate.cacheRead + outputTokens * rate.output) /
     1_000_000
   return Math.round(usd * 10_000) / 10_000
 }
