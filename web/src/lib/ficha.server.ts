@@ -1,0 +1,355 @@
+import { tool } from 'ai'
+import type postgres from 'postgres'
+import { z } from 'zod'
+import { listTables } from './catalog.server'
+import { readOnly } from './db.server'
+
+// Background layers answer "what is around", which entornoDePunto already covers; the ficha lists records.
+const BACKGROUND = new Set([
+  'censo_manzanas',
+  'censo_zonas',
+  'censo_comunas',
+  'prms_zonas',
+  'prms_riesgo',
+  'prc_zonas',
+  'direcciones',
+  'osm_direcciones',
+  'direccion_registros',
+  'dtpm_paraderos',
+  'mineduc_colegios',
+  'minsal_establecimientos',
+  'energia_subestaciones',
+  'dga_acuiferos',
+])
+
+const LABELS: Record<string, string> = {
+  permisos_edificacion: 'Permisos y recepciones municipales',
+  seia_expedientes: 'Expedientes en el SEIA',
+  seia_proyectos: 'Proyectos con RCA aprobada',
+  sma_unidades_fiscalizables: 'Unidades fiscalizadas por la SMA',
+  sma_sancionatorios: 'Procesos sancionatorios SMA',
+  sma_sanciones: 'Sanciones SMA',
+  sma_fiscalizaciones: 'Fiscalizaciones SMA',
+  sma_medidas: 'Medidas SMA',
+  causas_judiciales: 'Causas en el Tribunal Ambiental',
+  casos_conflicto_urbano: 'Conflictos vecinales documentados',
+}
+
+const NAME = ['nombre', 'proyecto_nombre', 'caratula', 'titulo', 'nombre_zona', 'direccion_texto']
+const DETAIL = ['tipo_acto', 'estado', 'estado_rca', 'resultado', 'tipo', 'categoria']
+const DATE = ['fecha', 'fecha_rca', 'fecha_ingreso', 'fecha_inicio', 'fecha_calificacion', 'anio']
+const URL_COLUMNS = ['url', 'url_ficha', 'url_snifa', 'fuente_url']
+const TITULAR = ['titular_nombre', 'titular']
+const ESTADO = ['estado', 'estado_rca', 'tipo_acto', 'resultado']
+const PER_TABLE = 5
+const MAX_TITULARES = 3
+const NEAR_ZONE_M = 40
+
+const clip = (value: unknown, max = 160) => {
+  if (value === null || value === undefined || value === '') return null
+  const text = typeof value === 'object' ? JSON.stringify(value) : String(value)
+  return text.length > max ? `${text.slice(0, max - 1)}…` : text
+}
+
+type Sql = postgres.TransactionSql
+type Fragment = postgres.PendingQuery<postgres.Row[]>
+type Column = { name: string; column: string; udt: string }
+
+type RecordTable = {
+  name: string
+  label: string
+  source: string | null
+  geom: string | null
+  nameCol: string | null
+  detail: string | null
+  date: string | null
+  url: string | null
+  titular: string | null
+  titularNorm: string | null
+  estado: string | null
+}
+
+export type FichaItem = {
+  titulo: string | null
+  detalle: string | null
+  fecha: string | null
+  titular: string | null
+  distancia_m: number
+  url: string | null
+}
+
+export type FichaCapa = {
+  tabla: string
+  etiqueta: string
+  fuente: string | null
+  total: number
+  items: FichaItem[]
+}
+
+export type FichaConteo = {
+  tabla: string
+  etiqueta: string
+  total: number
+  por_estado: { estado: string; n: number }[]
+}
+
+export type FichaTitular = {
+  nombre: string
+  clave: string
+  conteos: FichaConteo[]
+  pedido: boolean
+}
+
+async function recordTables(sql: Sql): Promise<RecordTable[]> {
+  const catalog = (await listTables()).filter((t) => t.schema === 'public' && t.kind === 'tabla')
+  const columns = await sql<Column[]>`
+    select table_name as name, column_name as column, udt_name as udt
+    from information_schema.columns where table_schema = 'public'`
+  const byTable = new Map<string, Column[]>()
+  for (const c of columns) byTable.set(c.name, [...(byTable.get(c.name) ?? []), c])
+  const tables: RecordTable[] = []
+  for (const t of catalog) {
+    if (BACKGROUND.has(t.name)) continue
+    const cols = byTable.get(t.name) ?? []
+    const has = (name: string) => cols.some((c) => c.column === name)
+    const first = (names: string[]) => names.find(has) ?? null
+    const geom = cols.find((c) => c.udt === 'geometry')?.column ?? null
+    const titularNorm = has('titular_norm') ? 'titular_norm' : null
+    const titular = first(TITULAR)
+    if (!geom && !titularNorm && !titular) continue
+    tables.push({
+      name: t.name,
+      label: LABELS[t.name] ?? t.name.replaceAll('_', ' '),
+      source: clip(t.description, 200),
+      geom,
+      nameCol: first(NAME),
+      detail: first(DETAIL),
+      date: first(DATE),
+      url: first(URL_COLUMNS),
+      titular,
+      titularNorm,
+      estado: first(ESTADO),
+    })
+  }
+  return tables
+}
+
+const text = (sql: Sql, column: string | null) =>
+  column ? sql`t.${sql(column)}::text` : sql`null::text`
+
+async function nearby(
+  sql: Sql,
+  t: RecordTable,
+  lat: number,
+  lon: number,
+  radio: number,
+): Promise<FichaCapa | null> {
+  if (!t.geom) return null
+  const point = sql`extensions.st_setsrid(extensions.st_point(${lon}, ${lat}), 4326)::extensions.geography`
+  const geog = sql`t.${sql(t.geom)}::extensions.geography`
+  const within = sql`t.${sql(t.geom)} is not null and extensions.st_dwithin(${geog}, ${point}, ${radio})`
+  const [{ total }] = await sql<{ total: number }[]>`
+    select count(*)::int as total from public.${sql(t.name)} t where ${within}`
+  if (!total) return null
+  const items = await sql<FichaItem[]>`
+    select ${text(sql, t.nameCol)} as titulo, ${text(sql, t.detail)} as detalle,
+           ${text(sql, t.date)} as fecha, ${text(sql, t.titular)} as titular,
+           round(extensions.st_distance(${geog}, ${point}))::int as distancia_m,
+           ${text(sql, t.url)} as url
+    from public.${sql(t.name)} t where ${within}
+    order by distancia_m limit ${PER_TABLE}`
+  return {
+    tabla: t.name,
+    etiqueta: t.label,
+    fuente: t.source,
+    total,
+    items: items.map((i) => ({
+      ...i,
+      titulo: clip(i.titulo),
+      detalle: clip(i.detalle, 80),
+      titular: clip(i.titular, 100),
+    })),
+  }
+}
+
+async function hasFunction(sql: Sql, name: string) {
+  const [row] = await sql<{ ok: boolean }[]>`
+    select exists (select 1 from pg_proc p join pg_namespace n on n.oid = p.pronamespace
+                   where n.nspname = 'public' and p.proname = ${name}) as ok`
+  return row.ok
+}
+
+// Before migration 018 adds normalizar_nombre, names compare upper-cased and without accents.
+const normalized = (sql: Sql, value: Fragment, fn: boolean) =>
+  fn
+    ? sql`public.normalizar_nombre(${value})`
+    : sql`upper(translate(trim(${value}), 'áéíóúüñÁÉÍÓÚÜÑ', 'aeiouunAEIOUUN'))`
+
+async function titularCounts(
+  sql: Sql,
+  tables: RecordTable[],
+  clave: string,
+  fn: boolean,
+  contains: boolean,
+): Promise<FichaConteo[]> {
+  const pattern = `%${clave.replace(/[\\%_]/g, (c) => `\\${c}`)}%`
+  const counts: FichaConteo[] = []
+  for (const t of tables) {
+    const column = t.titularNorm ?? t.titular
+    if (!column) continue
+    const value = t.titularNorm
+      ? sql`t.${sql(column)}`
+      : normalized(sql, sql`t.${sql(column)}::text`, fn)
+    const estado = t.estado ? sql`coalesce(t.${sql(t.estado)}::text, 'sin estado')` : sql`'—'`
+    const rows = await sql<{ estado: string; n: number }[]>`
+      select ${estado} as estado, count(*)::int as n
+      from public.${sql(t.name)} t
+      where ${value} = ${clave} ${contains ? sql`or ${value} like ${pattern}` : sql``}
+      group by 1 order by 2 desc`
+    const total = rows.reduce((s, r) => s + r.n, 0)
+    if (!total) continue
+    counts.push({
+      tabla: t.name,
+      etiqueta: t.label,
+      total,
+      por_estado: t.estado ? rows.slice(0, 5) : [],
+    })
+  }
+  return counts
+}
+
+async function zoning(sql: Sql, lat: number, lon: number) {
+  const names = new Set((await listTables()).map((t) => `${t.schema}.${t.name}`))
+  const point = sql`extensions.st_setsrid(extensions.st_point(${lon}, ${lat}), 4326)`
+  const inside = async (table: string) => {
+    if (!names.has(`public.${table}`)) return null
+    const rows = await sql<{ fila: Record<string, unknown> }[]>`
+      select to_jsonb(z) - 'geom' - 'geojson' - 'normas_texto' - 'cargado_en' as fila
+      from public.${sql(table)} z
+      where z.geom is not null and extensions.st_contains(z.geom, ${point}) limit 3`
+    // A geocoded address often lands on the street, between zoning polygons.
+    if (!rows.length)
+      rows.push(
+        ...(await sql<{ fila: Record<string, unknown> }[]>`
+          select to_jsonb(z) - 'geom' - 'geojson' - 'normas_texto' - 'cargado_en'
+                 || jsonb_build_object('a_metros', round(extensions.st_distance(z.geom::extensions.geography, ${point}::extensions.geography))) as fila
+          from public.${sql(table)} z
+          where z.geom is not null
+            and extensions.st_dwithin(z.geom::extensions.geography, ${point}::extensions.geography, ${NEAR_ZONE_M})
+          order by z.geom operator(extensions.<->) ${point} limit 1`),
+      )
+    return rows.map((r) =>
+      Object.fromEntries(
+        Object.entries(r.fila)
+          .filter(([, v]) => v !== null && v !== '')
+          .map(([k, v]) => [k, clip(v, 200)]),
+      ),
+    )
+  }
+  return {
+    prc: await inside('prc_zonas'),
+    prms: await inside('prms_zonas'),
+    riesgo: await inside('prms_riesgo'),
+  }
+}
+
+// geocodificar_osm and comunas_ref come from migration 018, which only the local database has.
+async function locate(sql: Sql, direccion: string | undefined, comuna: string | undefined) {
+  if (!direccion || !comuna) return null
+  if (!(await hasFunction(sql, 'geocodificar_osm'))) return null
+  const [cut] = await sql<{ cut: string }[]>`
+    select cut from public.comunas_ref
+    where translate(lower(nombre), 'áéíóúüñ', 'aeiouun') = translate(lower(trim(${comuna})), 'áéíóúüñ', 'aeiouun')
+    limit 1`
+  if (!cut) return null
+  const [hit] = await sql<{ lat: number; lon: number; precision: string; metodo: string }[]>`
+    select g.lat, g.lon, g.precision, g.geocodificador as metodo
+    from public.geocodificar_osm(${direccion}, ${cut.cut}) g limit 1`
+  return hit ?? null
+}
+
+export const fichaTools = {
+  fichaDireccion: tool({
+    description:
+      'Ficha de una dirección o punto: qué hay registrado ahí y alrededor (permisos y recepciones municipales, expedientes del SEIA con su estado, fiscalización y sanciones de la SMA, causas del Tribunal Ambiental, conflictos documentados), la norma que rige el terreno (plan regulador comunal si está cargado, PRMS y zonas de riesgo) y, por cada empresa titular que aparece, cuántos registros tiene en toda la base: N proyectos, N procesos de sanción, N causas. Solo cuenta registros públicos con su fuente; no califica a nadie. Úsala cuando pregunten por un terreno, un edificio en construcción, una dirección o una inmobiliaria. Pasa direccion y comuna tal como las dijo el usuario (se ubica con las direcciones de OpenStreetMap cargadas en la base), o lat y lon si ya los tienes; con titular, agrega la ficha de esa empresa aunque no esté cerca.',
+    inputSchema: z.object({
+      direccion: z.string().optional().describe('Calle y número, ej. «Av. Irarrázaval 5631»'),
+      comuna: z.string().optional().describe('Comuna de la dirección, ej. «Ñuñoa»'),
+      lat: z.number().min(-34.5).max(-32.5).optional(),
+      lon: z.number().min(-71.8).max(-69.7).optional(),
+      radio_m: z.number().int().min(25).max(2000).default(250),
+      lugar: z.string().optional().describe('Cómo llamó el usuario al lugar, para el título'),
+      titular: z.string().optional().describe('Nombre de una empresa titular o inmobiliaria'),
+    }),
+    execute: async ({
+      direccion,
+      comuna,
+      lat: givenLat,
+      lon: givenLon,
+      radio_m,
+      lugar,
+      titular,
+    }) => {
+      try {
+        return await readOnly(async (sql) => {
+          const located = await locate(sql, direccion, comuna)
+          const lat = located?.lat ?? givenLat
+          const lon = located?.lon ?? givenLon
+          if (lat === undefined || lon === undefined)
+            return {
+              error: direccion
+                ? `No encontré «${direccion}»${comuna ? ` en ${comuna}` : ''} en las direcciones cargadas. Ubícala con geocodificar y pasa lat y lon.`
+                : 'Falta la dirección o las coordenadas.',
+            }
+          const tables = await recordTables(sql)
+          const fn = await hasFunction(sql, 'normalizar_nombre')
+          const capas: FichaCapa[] = []
+          for (const t of tables) {
+            const capa = await nearby(sql, t, lat, lon, radio_m)
+            if (capa) capas.push(capa)
+          }
+          const seen = new Map<string, { nombre: string; veces: number; pedido: boolean }>()
+          const remember = async (nombre: string | null, pedido = false) => {
+            if (!nombre) return
+            const [row] = await sql<{ clave: string | null }[]>`
+              select ${normalized(sql, sql`${nombre}::text`, fn)} as clave`
+            if (!row?.clave) return
+            const prev = seen.get(row.clave)
+            seen.set(row.clave, {
+              nombre: prev?.nombre ?? nombre,
+              veces: (prev?.veces ?? 0) + 1,
+              pedido: pedido || Boolean(prev?.pedido),
+            })
+          }
+          if (titular) await remember(titular, true)
+          for (const capa of capas) for (const item of capa.items) await remember(item.titular)
+          const ordered = [...seen.entries()]
+            // oxlint-disable-next-line unicorn/no-array-sort -- sorts a fresh copy; the TS lib target has no toSorted
+            .sort((a, b) => Number(b[1].pedido) - Number(a[1].pedido) || b[1].veces - a[1].veces)
+            .slice(0, MAX_TITULARES)
+          const titulares: FichaTitular[] = []
+          for (const [clave, { nombre, pedido }] of ordered) {
+            const conteos = await titularCounts(sql, tables, clave, fn, pedido && clave.length >= 5)
+            if (conteos.length || pedido) titulares.push({ nombre, clave, conteos, pedido })
+          }
+          return {
+            error: null,
+            lugar: lugar ?? (direccion ? [direccion, comuna].filter(Boolean).join(', ') : null),
+            lat,
+            lon,
+            ubicacion: located
+              ? `Dirección ubicada con OpenStreetMap (${located.metodo}, precisión ${located.precision})`
+              : 'Coordenadas entregadas al llamar la herramienta',
+            radio_m,
+            norma: await zoning(sql, lat, lon),
+            capas,
+            titulares,
+            tablas_revisadas: tables.map((t) => t.name),
+          }
+        }, 20)
+      } catch (error) {
+        return { error: String(error).slice(0, 240) }
+      }
+    },
+  }),
+}

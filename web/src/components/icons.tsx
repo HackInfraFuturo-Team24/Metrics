@@ -74,6 +74,7 @@ export const TOOL_GLYPHS: Record<string, Glyph> = {
   consultarTabla: 'table',
   mostrar: 'spark',
   ilustrarProyecto: 'layers',
+  fichaDireccion: 'pin',
 }
 
 export const STACK = [

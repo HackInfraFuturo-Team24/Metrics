@@ -34,6 +34,16 @@ function summary(part: ToolPart): string {
       return (
         part.output.acuiferos.map((a) => `${a.shac}: ${a.estado}`).join(' · ') || 'Sin acuífero'
       )
+    case 'tool-fichaDireccion':
+      if (part.output.error !== null) return 'Sin ficha'
+      return (
+        [
+          ...part.output.capas.map((c) => `${c.total} ${c.etiqueta.toLowerCase()}`),
+          part.output.norma.prc?.length ? 'con plan regulador' : null,
+        ]
+          .filter(Boolean)
+          .join(' · ') || 'Nada registrado en el radio'
+      )
     default:
       return 'Ver detalle'
   }

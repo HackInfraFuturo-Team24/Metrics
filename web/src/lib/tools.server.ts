@@ -16,6 +16,7 @@ import {
 import { backtest } from './backtest.server'
 import { bloque, evidenceOf, groundBlocks } from './blocks'
 import { escena, GRID } from './scene'
+import { fichaTools } from './ficha.server'
 import { placeTools } from './places.server'
 import { simulateProject, summarizeForModel } from './simulation.server'
 import { webTools } from './web.server'
@@ -759,6 +760,7 @@ export const tools = {
     },
   }),
   ...placeTools,
+  ...fichaTools,
   ...webTools,
 
   ilustrarProyecto: tool({

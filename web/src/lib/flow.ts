@@ -84,6 +84,8 @@ export function describe(name: ToolName, input: Input): string {
       return 'Armó el resumen visual'
     case 'ilustrarProyecto':
       return 'Dibujó cómo se vería'
+    case 'fichaDireccion':
+      return `Armó la ficha${where(input.lugar ?? input.direccion)}${typeof input.titular === 'string' && input.titular ? ` y el historial de ${input.titular}` : ''}`
   }
 }
 
