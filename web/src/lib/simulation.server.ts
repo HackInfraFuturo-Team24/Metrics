@@ -4,12 +4,17 @@ import {
   type Calibration,
   calibrate,
   matchValues,
+  type Mode,
+  suggestValores,
   type Target as CrossTarget,
   tier,
   type Valor,
 } from './crossing.server'
 import { readOnly } from './db.server'
-import { explain, type Reasoning } from './reasons.server'
+import { consistent, side } from './grounding'
+import { explain, type Fact, type Reasoning } from './reasons.server'
+
+export const NO_MOTIVE = 'Sin respaldo'
 
 export const STANCES = [
   'Apoya mucho',
@@ -33,6 +38,7 @@ type Agent = {
   y: number | null
   valores: Answer[]
   razonamiento: Reasoning | null
+  respaldo: Answer[]
   vecinos: number[]
   historia: string[]
 }
@@ -240,6 +246,17 @@ const AGE_BANDS = [
 ] as const
 const LEVELS = ['basica', 'media', 'superior'] as const
 const TRANSPORT = ['en auto', 'en transporte público', 'a pie', 'en bicicleta'] as const
+const MODES: Mode[] = ['auto', 'publico', 'pie', 'bici']
+
+async function metroStations(lat: number, lon: number) {
+  const kx = 111_320 * Math.cos((lat * Math.PI) / 180)
+  const rows = await readOnly(
+    (sql) => sql<{ nombre: string; lat: number; lon: number }[]>`
+      select nombre, lat, lon from public.dtpm_paraderos
+      where tipo = 'estacion' and modo = 'metro/tren'`,
+  )
+  return rows.map((r) => ({ nombre: r.nombre, x: (r.lon - lon) * kx, y: (r.lat - lat) * 110_540 }))
+}
 
 const share = (part: number, whole: number) => (whole ? part / whole : null)
 
@@ -268,15 +285,36 @@ function summarize(group: Block[]) {
 const distance = (m: number) =>
   m < 1000 ? `${Math.round(m / 10) * 10} m` : `${(m / 1000).toFixed(1).replace('.', ',')} km`
 
+// CASEN labels (decil, «pobreza no extrema», «urbano») become plain facts, so agents don't speak in survey categories.
+const work = (actividad: string | null) =>
+  !actividad
+    ? null
+    : /desocup/i.test(actividad)
+      ? 'está buscando trabajo'
+      : /ocup/i.test(actividad)
+        ? 'trabaja'
+        : /inactiv/i.test(actividad)
+          ? 'no trabaja ni busca trabajo'
+          : null
+
+const income = (decil: number | null, pobreza: string | null) =>
+  pobreza && /^pobreza/i.test(pobreza)
+    ? 'en su hogar la plata no alcanza para lo básico'
+    : !decil
+      ? null
+      : decil <= 3
+        ? 'su hogar tiene ingresos bajos'
+        : decil <= 7
+          ? 'su hogar tiene ingresos medios'
+          : 'su hogar tiene ingresos altos'
+
 function describeRow(row: CasenRow) {
   const datos = [
     row.sexo,
     row.edad ? `${row.edad} años` : null,
-    row.nivel_educacional,
-    row.actividad,
-    row.decil_autonomo ? `decil de ingreso ${row.decil_autonomo}` : null,
-    row.pobreza,
-    row.area,
+    row.nivel_educacional ? `estudios: ${row.nivel_educacional.toLowerCase()}` : null,
+    work(row.actividad),
+    income(row.decil_autonomo, row.pobreza),
   ].filter(Boolean)
   const opiniones = Object.entries(row.opiniones ?? {})
     .slice(0, 10)
@@ -316,7 +354,7 @@ async function spatialPanel(
   size: number,
   comunas: string[],
 ) {
-  const all = await blocks(lat, lon, contraste)
+  const [all, stations] = await Promise.all([blocks(lat, lon, contraste), metroStations(lat, lon)])
   const here = all.find((b) => b.aqui)
   if (!here) return { error: 'No hay manzanas del censo cerca de ese punto.' as const }
   const casenName = (censo: string) => comunas.find((c) => norm(c) === norm(censo)) ?? null
@@ -421,6 +459,14 @@ async function spatialPanel(
       d.transporte >= 0
         ? ` Para ir al trabajo o estudio se mueve sobre todo ${TRANSPORT[d.transporte]}.`
         : ''
+    const station = stations
+      .map((st) => ({ ...st, d: Math.hypot(st.x - d.block.x, st.y - d.block.y) }))
+      .reduce<{ nombre: string; d: number } | null>((a, b) => (!a || b.d < a.d ? b : a), null)
+    const metro = station
+      ? station.d < 2500
+        ? ` La estación de Metro más cercana a su casa es ${station.nombre}, a ${distance(station.d)}.`
+        : ' No tiene una estación de Metro a menos de 2,5 km.'
+      : ''
     return {
       grupo: d.grupo,
       ...described,
@@ -429,8 +475,9 @@ async function spatialPanel(
         sexo: row.sexo,
         edad: row.edad,
         nivel: tier(row.nivel_educacional),
+        transporte: d.transporte >= 0 ? MODES[d.transporte] : null,
       },
-      ubicacion: `${where}${moves}`,
+      ubicacion: `${where}${moves}${metro}`,
       x: d.grupo === 'contraste' ? null : d.block.x,
       y: d.grupo === 'contraste' ? null : d.block.y,
     }
@@ -461,16 +508,19 @@ type Step = { postura: string; rechazo: number | null; escucho: string | null }
 const rejectionOf = (probabilities: Record<string, number>) =>
   (probabilities['Rechaza'] ?? 0) + (probabilities['Rechaza mucho'] ?? 0)
 
-const side = (stance: string | null | undefined) =>
-  !stance
-    ? null
-    : stance.startsWith('Rechaza')
-      ? 'rechaza'
-      : stance.startsWith('Apoya')
-        ? 'apoya'
-        : stance === 'Le da lo mismo'
-          ? 'neutral'
-          : stance
+async function inParallel<T, R>(items: T[], size: number, run: (item: T) => Promise<R>) {
+  const out: R[] = []
+  let next = 0
+  await Promise.all(
+    Array.from({ length: Math.min(size, items.length) }, async () => {
+      while (next < items.length) {
+        const i = next++
+        out[i] = await run(items[i])
+      }
+    }),
+  )
+  return out
+}
 
 function heardSummary(stances: string[], options: readonly string[]) {
   if (!stances.length) return null
@@ -534,7 +584,6 @@ export async function* simulateProject(input: {
   pregunta?: string
   opciones?: string[]
   valores?: Valor[]
-  explicar?: number
   calibrar?: boolean
 }) {
   const options: readonly string[] =
@@ -548,7 +597,14 @@ export async function* simulateProject(input: {
     }
     return
   }
-  const valores = (input.valores ?? []).slice(0, 8)
+  const asked = (input.valores ?? []).slice(0, 8)
+  const suggested = await suggestValores(`${input.proyecto}. ${input.pregunta ?? ''}`, asked).catch(
+    (error: unknown) => {
+      console.warn('suggestValores failed', String(error).slice(0, 200))
+      return [] as Valor[]
+    },
+  )
+  const valores = [...asked, ...suggested]
   const calibration =
     input.calibrar !== false && valores.length
       ? (async () => {
@@ -559,7 +615,7 @@ export async function* simulateProject(input: {
         })()
       : null
 
-  type Person = Omit<Agent, 'id' | 'vecinos' | 'historia' | 'valores' | 'razonamiento'>
+  type Person = Omit<Agent, 'id' | 'vecinos' | 'historia' | 'valores' | 'razonamiento' | 'respaldo'>
   let people: Person[]
   let groups: { id: GroupId; nombre: string; censo: ReturnType<typeof summarize> | null }[]
   let mapa: { manzanas: string[]; etiquetas: { texto: string; x: number; y: number }[] } | null =
@@ -612,6 +668,7 @@ export async function* simulateProject(input: {
     id,
     valores: matched[id],
     razonamiento: null,
+    respaldo: [],
     vecinos: [],
     historia: [],
   }))
@@ -622,26 +679,37 @@ export async function* simulateProject(input: {
   }
   const quantiles = agents.map(() => Math.random())
   const steps: Step[][] = agents.map(() => [])
-  const explained = groups.flatMap((g) =>
-    sample(
-      agents.filter((a) => a.grupo === g.id),
-      input.explicar ?? 8,
-    ).map((a) => a.id),
-  )
+  const explained = agents.map((a) => a.id)
+  let razonados = 0
   const referencias = await precedents(input.lat, input.lon)
 
   const question = input.pregunta ?? `¿Apoya o rechaza este proyecto? Proyecto: ${input.proyecto}`
+  const factsOf = (agent: Agent): Fact[] => [
+    ...agent.ubicacion
+      .split(/(?<=\.)\s+/)
+      .filter(Boolean)
+      .map((texto) => ({ texto, propio: true })),
+    { texto: agent.perfil, propio: true },
+    ...agent.opiniones
+      .replace(/^\s*Respondió en la CASEN:\s*/, '')
+      .split('; ')
+      .filter((t) => t.trim())
+      .map((texto) => ({ texto: `Dijo: ${texto}`, propio: true })),
+    ...agent.valores.map((v) => ({ texto: `«${v.pregunta}» → ${v.respuesta}`, propio: false })),
+  ]
   const profileOf = (agent: Agent) =>
     agent.valores.length
-      ? `${agent.perfil} Respuestas reales de una persona parecida en encuestas: ${agent.valores
+      ? `${agent.perfil} Respuestas de otra persona real, parecida a ti, en encuestas (si alguna choca con tus datos propios, mandan tus datos): ${agent.valores
           .map((v) => `${v.encuesta}, «${v.pregunta}» → ${v.respuesta}`)
           .join('; ')}.`
       : `${agent.perfil}${agent.opiniones}`
-  const base = (agent: Agent) =>
-    `Persona de Santiago de Chile. ${agent.ubicacion} Perfil: ${profileOf(agent)} Proyecto: ${input.proyecto}. Contexto del proyecto, con datos reales: ${input.contexto}`
+  const base = (agent: Agent, withReasons: boolean) =>
+    `Persona de Santiago de Chile. ${agent.ubicacion} Perfil: ${profileOf(agent)} Proyecto: ${input.proyecto}. Contexto del proyecto, con datos reales: ${input.contexto}${withReasons && agent.razonamiento ? ` Tus razones: ${agent.razonamiento.razones.join(' ')}` : ''}`
+  const shown = () =>
+    agents.some((a) => a.historia.includes(NO_MOTIVE)) ? [...options, NO_MOTIVE] : [...options]
   const distribution = (members: Agent[], round: number) =>
     Object.fromEntries(
-      options.map((s) => [
+      shown().map((s) => [
         s,
         members.filter((a) => a.historia[round] === s).length / (members.length || 1),
       ]),
@@ -654,6 +722,7 @@ export async function* simulateProject(input: {
 
   let failures = 0
   let explicando = false
+  const subqInitial = new Map<number, string>()
   let calibracion: (Calibration | null)[] | null = null
   calibration?.then((c) => (calibracion = c))
   const groupName = (id: GroupId) => groups.find((g) => g.id === id)?.nombre ?? id
@@ -673,7 +742,9 @@ export async function* simulateProject(input: {
       rondasTotal: input.rondas,
       proyecto: input.proyecto,
       pregunta: question,
-      opciones: [...options],
+      opciones: shown(),
+      razonados,
+      sin_motivo: agents.filter((a) => a.historia[done] === NO_MOTIVE).length,
       comuna,
       contraste: input.contraste ?? null,
       espacial: spatial,
@@ -702,15 +773,52 @@ export async function* simulateProject(input: {
       cambiaron: changed(agents),
       fallas: failures,
       valores,
+      valores_sugeridos: suggested.length,
       agentes_con_valores: agents.filter((a) => a.valores.length > 0).length,
       error_cruce: crossError as string | null,
       explicando,
       calibracion: calibration
         ? (calibracion?.filter((c): c is Calibration => c !== null) ?? null)
         : [],
+      filtro: {
+        aprobadas: withReasons.filter(
+          (a) => !a.razonamiento!.rechazo && a.razonamiento!.intentos === 1,
+        ).length,
+        corregidas: withReasons.filter(
+          (a) => !a.razonamiento!.rechazo && a.razonamiento!.intentos > 1,
+        ).length,
+        rechazadas: Object.entries(
+          withReasons.reduce<Record<string, number>>((acc, a) => {
+            const why = a.razonamiento!.rechazo
+            if (why) acc[why] = (acc[why] ?? 0) + 1
+            return acc
+          }, {}),
+        )
+          .map(([motivo, agentes]) => ({ motivo, agentes }))
+          .reduce<{ motivo: string; agentes: number }[]>(
+            (sorted, r) => [
+              ...sorted.filter((x) => x.agentes >= r.agentes),
+              r,
+              ...sorted.filter((x) => x.agentes < r.agentes),
+            ],
+            [],
+          ),
+        sin_razonar: explained.filter((id) => !agents[id].razonamiento).length,
+      },
+      contraste_subq: options
+        .map((o) => {
+          const put = withReasons.filter((a) => subqInitial.get(a.id) === o)
+          return {
+            postura: o,
+            subq: put.length,
+            sostuvieron: put.filter((a) => a.razonamiento!.postura === o).length,
+          }
+        })
+        .filter((c) => c.subq > 0),
       coherencia: withReasons.length
-        ? withReasons.filter((a) => side(a.razonamiento!.postura) === side(a.historia[0])).length /
-          withReasons.length
+        ? withReasons.filter(
+            (a) => side(a.razonamiento!.postura) === side(subqInitial.get(a.id) ?? a.historia[0]),
+          ).length / withReasons.length
         : null,
       explicados: explained
         .filter((id) => agents[id].razonamiento)
@@ -719,6 +827,8 @@ export async function* simulateProject(input: {
           grupo: groupName(agents[id].grupo),
           perfil: agents[id].corto,
           ubicacion: agents[id].ubicacion,
+          subq: subqInitial.get(id) ?? null,
+          respaldo: agents[id].respaldo,
           valores: agents[id].valores,
           razonamiento: agents[id].razonamiento!,
           pasos: steps[id],
@@ -728,27 +838,77 @@ export async function* simulateProject(input: {
   }
 
   yield snapshot(-1)
-  for (let round = 0; round <= input.rondas; round++) {
+
+  // Round 0 is Haiku's: every agent reasons in parallel with SubQ, which only serves as a comparison. Bars fill in
+  // as each agent passes the filter, so the result streams instead of appearing at the end.
+  const backing = valores.length > 0 && crossError === null
+  let settled = false
+  explicando = true
+  const reasoning = inParallel(explained, 20, async (id) => {
+    const agent = agents[id]
+    const facts = factsOf(agent)
+    const r = await explain({
+      hechos: facts,
+      proyecto: input.proyecto,
+      contexto: input.contexto,
+      pregunta: question,
+      opciones: [...options],
+      exigirRespaldo: backing,
+    })
+    const offset = facts.length - agent.valores.length
+    agent.razonamiento = r
+    agent.respaldo = (r?.respaldo_idx ?? [])
+      .map((i) => agent.valores[i - offset])
+      .filter((v): v is Answer => Boolean(v))
+    agent.historia[0] = r && !r.rechazo && options.includes(r.postura) ? r.postura : NO_MOTIVE
+    razonados++
+  }).finally(() => (settled = true))
+  const subqFirst = Promise.all(
+    agents.map((agent) =>
+      subqChoice(base(agent, false), question, [...options]).catch(() => {
+        failures++
+        return null
+      }),
+    ),
+  )
+  const reasoned = () => settled
+  while (!reasoned()) {
+    yield snapshot(0)
+    await Promise.race([reasoning, new Promise((r) => setTimeout(r, 1500))])
+  }
+  const first = await subqFirst
+  first.forEach((answer, i) => {
+    const drawn = answer && draw(answer.probabilities, quantiles[i], options)
+    if (drawn) subqInitial.set(i, drawn)
+    steps[i].push({
+      postura: agents[i].historia[0],
+      rechazo: answer && options === STANCES ? rejectionOf(answer.probabilities) : null,
+      escucho: null,
+    })
+  })
+  explicando = false
+  if (calibration && input.rondas === 0) await calibration
+  yield snapshot(0)
+
+  for (let round = 1; round <= input.rondas; round++) {
     const heard: string[][] = agents.map(() => [])
     const answers = await Promise.all(
       agents.map((agent) => {
-        let state = base(agent)
-        if (round > 0) {
-          state += ` Antes opinabas «${agent.historia[round - 1]}».`
-          const others = sample(agent.vecinos, input.vecinos)
-          heard[agent.id] = others.map((j) => agents[j].historia[round - 1])
-          const told = others
-            .map((j) => {
-              const reasoning = agents[j].razonamiento
-              const why =
-                reasoning && side(reasoning.postura) === side(agents[j].historia[round - 1])
-                  ? reasoning.razones[0]
-                  : null
-              return `una persona (${agents[j].corto}) dice «${agents[j].historia[round - 1]}»${why ? ` porque «${why}»` : ''}`
-            })
-            .join('; ')
-          if (told) state += ` Conversando con gente de tu entorno, escuchaste que ${told}.`
-        }
+        if (agent.historia[round - 1] === NO_MOTIVE) return Promise.resolve(null)
+        let state = base(agent, true)
+        state += ` Antes opinabas «${agent.historia[round - 1]}». Mantén tu opinión salvo que lo que escuchas te dé una razón nueva y concreta.`
+        const others = sample(
+          agent.vecinos.filter((j) => agents[j].historia[round - 1] !== NO_MOTIVE),
+          input.vecinos,
+        )
+        heard[agent.id] = others.map((j) => agents[j].historia[round - 1])
+        const told = others
+          .map((j) => {
+            const why = agents[j].razonamiento?.razones[0]
+            return `una persona (${agents[j].corto}) dice «${agents[j].historia[round - 1]}»${why ? ` porque «${why}»` : ''}`
+          })
+          .join('; ')
+        if (told) state += ` Conversando con gente de tu entorno, escuchaste que ${told}.`
         return subqChoice(state, question, [...options]).catch(() => {
           failures++
           return null
@@ -756,34 +916,21 @@ export async function* simulateProject(input: {
       }),
     )
     answers.forEach((answer, i) => {
+      const before = agents[i].historia[round - 1]
+      const drawn = answer && draw(answer.probabilities, quantiles[i], options)
+      // A change counts only if it still fits how the change touches the agent.
       agents[i].historia[round] =
-        (answer && draw(answer.probabilities, quantiles[i], options)) ??
-        agents[i].historia[round - 1] ??
-        options[Math.floor(options.length / 2)]
+        before === NO_MOTIVE ||
+        !drawn ||
+        consistent(drawn, agents[i].razonamiento?.efecto ?? null) !== null
+          ? before
+          : drawn
       steps[i].push({
         postura: agents[i].historia[round],
         rechazo: answer && options === STANCES ? rejectionOf(answer.probabilities) : null,
         escucho: heardSummary(heard[i], options),
       })
     })
-    if (round === 0 && explained.length) {
-      explicando = true
-      yield snapshot(0)
-      const reasons = await Promise.all(
-        explained.map((id) =>
-          explain({
-            perfil: profileOf(agents[id]),
-            ubicacion: agents[id].ubicacion,
-            proyecto: input.proyecto,
-            contexto: input.contexto,
-            pregunta: question,
-            opciones: [...options],
-          }),
-        ),
-      )
-      explained.forEach((id, i) => (agents[id].razonamiento = reasons[i]))
-      explicando = false
-    }
     if (calibration && round === input.rondas) await calibration
     yield snapshot(round)
   }
@@ -821,11 +968,20 @@ export function summarizeForModel(output: ProjectSnapshot | { error: string } | 
     error_del_cruce: output.error_cruce,
     calibracion_del_tema: output.calibracion,
     coherencia_razones_vs_subq: output.coherencia,
+    muestra_explicada_por_postura_subq: output.contraste_subq,
+    filtro_de_razones: output.filtro,
+    sin_respaldo: {
+      agentes: output.sin_motivo,
+      nota: 'Agentes cuya postura no se apoya en una respuesta real de su persona parecida en encuestas, o que no pasó el filtro de sentido común. No se reparten entre las alternativas: repórtalos aparte y di por qué.',
+    },
     razones_de_agentes: output.explicados.slice(0, 16).map((e) => ({
       grupo: e.grupo,
       perfil: e.perfil,
-      postura_inicial_subq: e.pasos[0]?.postura,
+      postura_inicial_subq: e.subq,
       postura_haiku: e.razonamiento.postura,
+      respaldo_de_encuesta: e.respaldo.map(
+        (v) => `${v.encuesta}: «${v.pregunta}» → ${v.respuesta}`,
+      ),
       razones: e.razonamiento.razones,
       cambiaria_si: e.razonamiento.cambiaria_si,
     })),

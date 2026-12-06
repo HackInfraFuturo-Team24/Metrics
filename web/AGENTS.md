@@ -16,6 +16,7 @@ Chat con UI generativa sobre los datos de Supabase. Lee primero el `AGENTS.md` d
 
 ```sh
 pnpm dev          # http://localhost:3000
+pnpm dev:local    # lo mismo, contra el Postgres de Joaquín (LOCAL_PG* del .env; contraseña en LOCAL_PGPASSFILE)
 pnpm check        # formato, oxlint, ast-grep, tests de reglas y tipos
 pnpm fmt          # formatea
 pnpm run deploy   # build y deploy al Worker (pnpm deploy, sin run, es otro comando de pnpm)
@@ -48,3 +49,5 @@ Para agregar una tool: defínela en `tools.server.ts`, agrega su `case` en `mess
 - La búsqueda de preguntas compara palabras, no sentidos. La ENUSC pregunta «¿qué tan seguro/a se siente…?», no por «inseguridad». Las sugerencias usan las palabras que trae la encuesta.
 - `anthropic.tools.webSearch_20260318` falla con Haiku 5.5 (`invalid_tool_input` en cada búsqueda). Usa `webSearch_20250305` y `webFetch_20250910` hasta probar la versión nueva con un script.
 - Con `fetch_types: false`, postgres.js vuelve a codificar un `JSON.stringify(x)` que lleva `::jsonb`, y la base recibe un string. Pasa el valor con `sql.json(x)`.
+- Con 64 llamadas simultáneas a Haiku, la API responde «Number of concurrent requests … exceeded your organization's limit» y los agentes quedan sin razonar. Toda llamada a Haiku de la simulación pasa por `limited()` de `src/lib/reasons.server.ts` (20 a la vez, con reintento).
+- Un plugin de remark que envuelve texto en nodos nuevos no debe volver a recorrer esos nodos: el resaltado de cifras entró en recursión infinita. Lo cubre `tests/figures.test.mjs`; `pnpm check` corre `tests/`.

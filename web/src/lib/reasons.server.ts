@@ -1,54 +1,214 @@
 import { anthropic } from '@ai-sdk/anthropic'
 import { generateText, Output } from 'ai'
 import { z } from 'zod'
+import { check, type Draft, type Effect, effectOf, type Fact, fold, NO_BACKING } from './grounding'
+
+export type { Effect, Fact }
 
 export type Reasoning = {
   postura: string
+  motivo: string
+  efecto: Effect | null
   razones: string[]
-  datos_usados: string[]
+  hechos: string[]
+  respaldo_idx: number[]
   cambiaria_si: string
+  intentos: number
+  rechazo: string | null
+  detalle: string | null
 }
 
-const SYSTEM = `Eres una persona real de Santiago de Chile, descrita por su perfil. Responde en primera persona, en español de Chile, como lo haría ella.
-- Basa cada razón en datos concretos de tu perfil, tu ubicación o el contexto del proyecto. No inventes datos que no estén ahí.
-- Si el perfil incluye respuestas reales de encuestas, úsalas: son tus opiniones.
-- Si el proyecto te afecta poco, dilo.`
+const SYSTEM = `Eres una persona real de Santiago de Chile, descrita por una lista numerada de hechos. Responde en primera persona, en español de Chile, como lo haría ella.
+- Los hechos marcados (tuyo) son ciertos. Los marcados (persona parecida) son respuestas de otra persona en encuestas: úsalos solo si calzan con tus hechos.
+- Tu motivo y cada razón salen de tus hechos: cita sus números en hechos. No inventes nada que no esté en la lista o en el contexto.
+- Si el cambio te cuesta algo (plata, tiempo, un servicio que usas), te perjudica aunque puedas pagarlo: calcula cuánto te suma al mes con tu uso real. Poder pagarlo no te hace indiferente.
+- «Me da lo mismo» solo si no usas lo que cambia y nada de tu día depende de eso. Apoyar exige que ganes algo concreto.
+- Habla como habla la gente. Nunca digas decil, pobreza, ocupado/a, urbano, encuesta ni el nombre de una encuesta.
+- No digas a qué línea pertenece tu estación de Metro: ese dato no lo tienes.`
+
+const BACKING = `- Tu postura tiene que salir de lo que respondió tu persona parecida en encuestas, junto con tus hechos propios. Cita en respaldo los números de esas respuestas. Si ninguna tiene que ver con la pregunta, deja respaldo vacío: no inventes un motivo de sentido común.`
+
+const JUDGE = `Revisas si la opinión de una persona simulada es verosímil para una persona real de Santiago con esos hechos. Sé escéptico: ante la duda, recházala.
+Recházala si:
+- su postura no se sigue de sus hechos, o usa hechos que no están en la lista;
+- se dice indiferente o a favor de algo que le cuesta plata, tiempo o un servicio que usa, sin recibir nada concreto a cambio;
+- habla con categorías de encuesta en vez de como persona;
+- la respuesta de encuesta citada como respaldo no apoya de verdad su postura o no tiene que ver con la pregunta;
+- contradice el sentido común: casi nadie apoya pagar más o perder un servicio sin una compensación concreta;
+- sus razones son genéricas y las diría cualquiera, sin nada de su vida.`
+
+const tag = (facts: Fact[]) =>
+  facts.map((f, i) => `${i}. ${f.texto} (${f.propio ? 'tuyo' : 'persona parecida'})`).join('\n')
+
+const FLAWS = [
+  'no se sigue de sus hechos',
+  'contradice sus propios hechos',
+  'indiferente o a favor de algo que le cuesta',
+  'habla con categorías de encuesta',
+  'contradice el sentido común',
+  'razones genéricas',
+  'el respaldo no apoya su postura',
+] as const
+
+const VERDICT = z.object({
+  verosimil: z.boolean(),
+  falla: z.string().describe(`Si no es verosímil, cuál: ${FLAWS.join(' | ')}`),
+  problema: z.string().describe('Si no es verosímil, por qué, en una frase corta'),
+})
+
+// The model sometimes cites the list numbers in its prose («(hechos 1 y 16)»); a person wouldn't.
+const unnumber = (text: string) => text.replace(/\s*\((?:hechos?|dato)\s*[\d\s,y]+\)/gi, '').trim()
+
+// The organization caps concurrent requests across all models (measured: 64 at once fails with «Number of concurrent
+// requests … exceeded»), so every Haiku call here waits for a slot, and a call that still hits the cap waits and retries.
+const SLOTS = 20
+let busy = 0
+const waiting: (() => void)[] = []
+const CAPPED = /concurrent requests|rate.?limit|overloaded|429|529/i
+
+export async function limited<T>(call: () => Promise<T>): Promise<T> {
+  if (busy >= SLOTS) await new Promise<void>((resolve) => waiting.push(resolve))
+  busy++
+  try {
+    for (let wait = 1; ; wait++) {
+      try {
+        return await call()
+      } catch (error) {
+        if (!CAPPED.test(String(error)) || wait > 8) throw error
+        await new Promise((resolve) => setTimeout(resolve, 1000 * wait + Math.random() * 1000))
+      }
+    }
+  } finally {
+    busy--
+    waiting.shift()?.()
+  }
+}
+
+const model = () => anthropic(process.env.CHAT_MODEL ?? 'claude-haiku-5-5')
 
 export async function explain(input: {
-  perfil: string
-  ubicacion: string
+  hechos: Fact[]
   proyecto: string
   contexto: string
   pregunta: string
   opciones: string[]
+  exigirRespaldo: boolean
 }): Promise<Reasoning | null> {
-  try {
-    const { output } = await generateText({
-      model: anthropic(process.env.CHAT_MODEL ?? 'claude-haiku-5-5'),
-      system: SYSTEM,
-      output: Output.object({
-        schema: z.object({
-          postura: z.enum(input.opciones as [string, ...string[]]),
-          razones: z.array(z.string().describe('Una oración')).min(1).max(3),
-          datos_usados: z
-            .array(z.string())
-            .max(5)
-            .describe('Qué datos de tu perfil, ubicación o contexto usaste'),
-          cambiaria_si: z
-            .string()
-            .describe('Qué tendría que pasar para que cambies de postura, en una oración'),
-        }),
-      }),
-      prompt: `Tu ubicación: ${input.ubicacion}
-Tu perfil: ${input.perfil}
+  const stance = (raw: string) => {
+    const exact = input.opciones.find((o) => fold(o) === fold(raw))
+    if (exact) return exact
+    const words = new Set(
+      fold(raw)
+        .split(/\W+/)
+        .map((w) => w.slice(0, 5)),
+    )
+    const scored = input.opciones.map((o) => {
+      const own = fold(o)
+        .split(/\W+/)
+        .map((w) => w.slice(0, 4))
+      const hits = own.filter((w) => words.has(w)).length
+      return { o, hits, score: hits / Math.max(own.length, words.size) }
+    })
+    const best = scored.reduce((a, b) =>
+      b.score > a.score || (b.score === a.score && b.hits > a.hits) ? b : a,
+    )
+    return best.score > 0 ? best.o : null
+  }
+  const prompt = `Tus hechos:
+${tag(input.hechos)}
+
 Proyecto: ${input.proyecto}
 Contexto con datos reales: ${input.contexto}
 
-${input.pregunta}`,
-    })
-    return output
-  } catch (error) {
-    console.warn('explain failed', String(error).slice(0, 300))
-    return null
+${input.pregunta}
+Alternativas: ${input.opciones.join(' | ')}`
+
+  const answer = z.object({
+    postura: z.string().describe(`Exactamente una de: ${input.opciones.join(' | ')}`),
+    motivo: z
+      .string()
+      .describe('El hecho concreto de tu vida que decide tu postura. Vacío si no hay.'),
+    efecto: z
+      .string()
+      .describe('Cómo te toca a ti: me beneficia | me perjudica | no me afecta | mixto'),
+    hechos: z.array(z.number().int()).describe('Números de los hechos en que te basas'),
+    respaldo: z
+      .array(z.number().int())
+      .describe(
+        'Números de las respuestas de tu persona parecida que respaldan tu postura. Vacío si ninguna tiene que ver con la pregunta.',
+      ),
+    razones: z.array(z.string().describe('Una oración')).describe('Dos o tres razones'),
+    cambiaria_si: z
+      .string()
+      .optional()
+      .describe('Qué tendría que pasar para que cambies de postura, en una oración'),
+  })
+
+  // Every answer passes the deterministic rules in grounding.ts and then a skeptical reviewer; a rejected answer is
+  // retried with the reason, and one that never passes is returned with rechazo set so it is not counted.
+  let last: Draft | null = null
+  let problem: string | null = null
+  let feedback: string | null = null
+  let attempts = 0
+  while (attempts < 3) {
+    attempts++
+    try {
+      const { output }: { output: z.infer<typeof answer> } = await limited(() =>
+        generateText({
+          model: model(),
+          system: input.exigirRespaldo ? `${SYSTEM}\n${BACKING}` : SYSTEM,
+          output: Output.object({ schema: answer }),
+          prompt: feedback
+            ? `${prompt}\n\nTu respuesta anterior fue rechazada porque ${feedback}. Corrígela desde tus hechos; si al pensarlo bien tu postura es otra, cámbiala.`
+            : prompt,
+        }),
+      )
+      const postura = stance(output.postura)
+      if (!postura || !output.razones.length) {
+        problem = feedback = 'no eligió una alternativa válida'
+        continue
+      }
+      last = {
+        postura,
+        motivo: unnumber(output.motivo),
+        efecto: effectOf(output.efecto),
+        razones: output.razones.slice(0, 3).map(unnumber),
+        hechos: output.hechos.filter((i) => i >= 0 && i < input.hechos.length),
+        respaldo: output.respaldo.filter((i) => i >= 0 && i < input.hechos.length),
+        cambiaria_si: output.cambiaria_si ?? '',
+      }
+      problem = check(last, input.hechos, input.exigirRespaldo)
+      feedback = problem
+      // An honest «nothing backs me» is final: retrying would only push the model to invent backing.
+      if (problem === NO_BACKING) break
+      if (problem) continue
+      const draft = last
+      const { output: verdict }: { output: z.infer<typeof VERDICT> } = await limited(() =>
+        generateText({
+          model: model(),
+          system: JUDGE,
+          output: Output.object({ schema: VERDICT }),
+          prompt: `Hechos de la persona:\n${tag(input.hechos)}\n\nPregunta: ${input.pregunta}\nAlternativas: ${input.opciones.join(' | ')}\n\nPostura: ${draft.postura}\nMotivo: ${draft.motivo}\nRazones: ${draft.razones.join(' ')}${draft.respaldo.length ? `\nRespaldo citado: ${draft.respaldo.map((i) => input.hechos[i].texto).join(' · ')}` : ''}`,
+        }),
+      )
+      if (verdict.verosimil) break
+      // The reviewer's category groups rejections in the summary; its sentence goes back to the agent as feedback.
+      const flaw = FLAWS.find((f) => fold(verdict.falla).includes(fold(f).slice(0, 18)))
+      feedback = verdict.problema
+      problem = flaw ? `revisor: ${flaw}` : 'revisor: no verosímil'
+    } catch (error) {
+      problem = 'falló la llamada al modelo'
+      feedback = null
+      console.warn('explain failed', String(error).slice(0, 300))
+    }
+  }
+  if (!last) return null
+  return {
+    ...last,
+    hechos: last.hechos.map((i) => input.hechos[i].texto),
+    respaldo_idx: last.respaldo,
+    intentos: attempts,
+    rechazo: problem,
+    detalle: problem && feedback !== problem ? feedback : null,
   }
 }

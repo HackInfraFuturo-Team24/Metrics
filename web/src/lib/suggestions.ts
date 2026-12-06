@@ -1,6 +1,6 @@
 import { createServerFn } from '@tanstack/react-start'
 import { listTables } from './catalog.server'
-import { hasDatabase } from './db.server'
+import { hasDatabase, readOnly } from './db.server'
 import { availableSurveys } from './surveys.server'
 
 export type Suggestion = { label: string; prompt: string }
@@ -75,9 +75,22 @@ export const getHome = createServerFn({ method: 'GET' }).handler(async () => {
     prompt: '¿Qué datos hay cargados ahora?',
   }
   if (!hasDatabase())
-    return { connected: false, tables: 0, surveys: [], suggestions: [always], models: models() }
+    return {
+      connected: false,
+      source: null,
+      tables: 0,
+      surveys: [],
+      suggestions: [always],
+      models: models(),
+    }
   try {
-    const [tables, surveys] = await Promise.all([listTables(), availableSurveys()])
+    const [tables, surveys, [db]] = await Promise.all([
+      listTables(),
+      availableSurveys(),
+      readOnly((sql) => sql<{ name: string }[]>`select current_database() as name`),
+    ])
+    const source =
+      db?.name === 'postgres' ? 'Supabase' : `Postgres del equipo (${db?.name ?? 'sin nombre'})`
     const names = new Set(tables.map((t) => t.name))
     const suggestions: Suggestion[] = [always]
     if (names.has('seia_proyectos') && names.has('mineduc_colegios')) {
@@ -123,9 +136,23 @@ export const getHome = createServerFn({ method: 'GET' }).handler(async () => {
       const topic = SURVEY_TOPICS[survey]
       if (topic) suggestions.push({ label: topic[0], prompt: topic[1] })
     }
-    return { connected: true, tables: tables.length, surveys, suggestions, models: models() }
+    return {
+      connected: true,
+      source,
+      tables: tables.length,
+      surveys,
+      suggestions,
+      models: models(),
+    }
   } catch (error) {
     console.error('getHome', error)
-    return { connected: false, tables: 0, surveys: [], suggestions: [always], models: models() }
+    return {
+      connected: false,
+      source: null,
+      tables: 0,
+      surveys: [],
+      suggestions: [always],
+      models: models(),
+    }
   }
 })

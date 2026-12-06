@@ -44,7 +44,7 @@ const hostOf = (url: string) => {
 const quote = (value: unknown) => (typeof value === 'string' && value ? ` «${value}»` : '')
 const where = (value: unknown) => (typeof value === 'string' && value ? ` en ${value}` : '')
 
-function describe(name: ToolName, input: Input): string {
+export function describe(name: ToolName, input: Input): string {
   switch (name) {
     case 'catalogoDatos':
       return 'Revisó qué datos hay cargados'

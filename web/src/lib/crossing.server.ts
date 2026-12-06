@@ -1,6 +1,10 @@
+import { anthropic } from '@ai-sdk/anthropic'
+import { generateText, Output } from 'ai'
 import type postgres from 'postgres'
+import { z } from 'zod'
 import { subqChoice } from './agents.server'
 import { readOnly } from './db.server'
+import { limited } from './reasons.server'
 
 export const CROSS_SURVEYS = ['CEP', 'ENMA', 'ENUSC', 'INJUV', 'EBS', 'CASEN'] as const
 export type CrossSurvey = (typeof CROSS_SURVEYS)[number]
@@ -15,8 +19,11 @@ type Spec = {
   edad: string | null
   tramo: string | null
   nivel: string | null
+  transporte: { variable: string; codes: Record<string, Mode> } | null
   label: (edition: string) => string
 }
+
+export type Mode = 'auto' | 'publico' | 'pie' | 'bici'
 
 const SPECS: Record<CrossSurvey, Spec> = {
   CEP: {
@@ -29,6 +36,7 @@ const SPECS: Record<CrossSurvey, Spec> = {
     edad: 'edad',
     tramo: null,
     nivel: null,
+    transporte: null,
     label: (e) => `CEP N°${e}`,
   },
   ENMA: {
@@ -41,6 +49,18 @@ const SPECS: Record<CrossSurvey, Spec> = {
     edad: null,
     tramo: 'tramo_edad',
     nivel: null,
+    transporte: {
+      variable: 'P7',
+      codes: {
+        '1': 'publico',
+        '2': 'publico',
+        '5': 'publico',
+        '3': 'auto',
+        '4': 'auto',
+        '6': 'bici',
+        '7': 'pie',
+      },
+    },
     label: (e) => `ENMA ${e}`,
   },
   ENUSC: {
@@ -53,6 +73,7 @@ const SPECS: Record<CrossSurvey, Spec> = {
     edad: null,
     tramo: 'tramo_edad',
     nivel: 'nivel_educativo',
+    transporte: null,
     label: (e) => `ENUSC ${e}`,
   },
   INJUV: {
@@ -65,6 +86,7 @@ const SPECS: Record<CrossSurvey, Spec> = {
     edad: 'edad',
     tramo: null,
     nivel: null,
+    transporte: null,
     label: (e) => `INJUV ${e}`,
   },
   EBS: {
@@ -77,6 +99,7 @@ const SPECS: Record<CrossSurvey, Spec> = {
     edad: null,
     tramo: 'tramo_edad',
     nivel: 'nivel_educacional',
+    transporte: null,
     label: (e) => `EBS ${e}`,
   },
   CASEN: {
@@ -89,6 +112,7 @@ const SPECS: Record<CrossSurvey, Spec> = {
     edad: 'edad',
     tramo: null,
     nivel: 'nivel_educacional',
+    transporte: null,
     label: (e) => `CASEN ${e}`,
   },
 }
@@ -130,6 +154,7 @@ function respondents(sql: postgres.TransactionSql, spec: Spec) {
            lower(translate(${col(spec.comuna)}::text, ${ACCENTED}, ${PLAIN})) as comuna,
            ${col(spec.comuna)}::text as comuna_texto, ${col(spec.sexo)}::text as sexo,
            ${ageMin} as emin, ${ageMax} as emax, ${nivel} as nivel,
+           ${spec.transporte ? sql`${sql.json(spec.transporte.codes)}::jsonb ->> (r.respuestas ->> ${spec.transporte.variable})` : sql`null`} as transporte,
            ${spec.tramo ? sql`r.${sql(spec.tramo)}::text` : spec.edad ? sql`r.${sql(spec.edad)}::text || ' años'` : sql`null`} as edad_texto,
            greatest(coalesce(r.ponderador, 1), 1e-9) as ponderador, r.respuestas
     from public.${sql(spec.table)} r
@@ -143,9 +168,10 @@ export type Target = {
   sexo: string | null
   edad: number | null
   nivel: string | null
+  transporte?: Mode | null
 }
 
-// Each agent inherits the answers of one real respondent per survey: same comuna when the survey has it, then sex, age and education.
+// Each agent inherits the answers of one real respondent per survey. A respondent who travels like the agent (census) comes first, so the agent's own facts and its inherited answers don't contradict; then comuna, sex, age and education.
 export async function matchValues(valores: Valor[], targets: Target[]) {
   const bySurvey = new Map<CrossSurvey, string[]>()
   for (const v of valores)
@@ -155,7 +181,13 @@ export async function matchValues(valores: Valor[], targets: Target[]) {
     const spec = SPECS[survey]
     const keys = new Map<string, number[]>()
     targets.forEach((t, i) => {
-      const key = JSON.stringify([foldComuna(t.comuna), t.sexo, t.edad, t.nivel])
+      const key = JSON.stringify([
+        foldComuna(t.comuna),
+        t.sexo,
+        t.edad,
+        t.nivel,
+        spec.transporte ? (t.transporte ?? null) : null,
+      ])
       keys.set(key, [...(keys.get(key) ?? []), i])
     })
     const groups = [...keys.values()]
@@ -175,10 +207,11 @@ export async function matchValues(valores: Valor[], targets: Target[]) {
                 sexo: t.sexo,
                 edad: t.edad,
                 nivel: t.nivel,
+                transporte: spec.transporte ? (t.transporte ?? null) : null,
                 k: list.length,
               }
             }),
-          )}) as t(g int, comuna text, sexo text, edad int, nivel text, k int)
+          )}) as t(g int, comuna text, sexo text, edad int, nivel text, transporte text, k int)
         )
         select t.g,
                (select jsonb_agg(jsonb_build_object(
@@ -192,7 +225,8 @@ export async function matchValues(valores: Valor[], targets: Target[]) {
         from t
         cross join lateral (
           select r.* from r
-          order by (coalesce(r.comuna = t.comuna, false))::int * 3
+          order by (coalesce(r.transporte = t.transporte, false))::int * 4
+                 + (coalesce(r.comuna = t.comuna, false))::int * 3
                  + (coalesce(r.sexo = t.sexo, false))::int * 2
                  + (coalesce(t.edad between r.emin and r.emax, false))::int * 2
                  + (coalesce(r.nivel = t.nivel, false))::int desc,
@@ -231,7 +265,7 @@ const argmax = (p: Record<string, number>) =>
 export async function calibrate(
   valor: Valor,
   others: Valor[],
-  size = 50,
+  size = 80,
 ): Promise<Calibration | null> {
   const spec = SPECS[valor.encuesta]
   const sample = await readOnly(async (sql) => {
@@ -272,7 +306,8 @@ export async function calibrate(
   const people = sample.rows
     .map((r) => ({ ...r, real: r.real === null ? null : (labels[r.real] ?? r.real) }))
     .filter((r) => r.real && options.includes(r.real))
-  if (!people.length) return null
+  // Fewer than 30 respondents cannot tell a real signal from noise.
+  if (people.length < 30) return null
   const profile = (p: (typeof people)[number]) =>
     [
       p.sexo,
@@ -323,4 +358,42 @@ export async function calibrate(
       ? options.reduce((s, o) => s + Math.abs((realShare[o] ?? 0) - (simShare[o] ?? 0)), 0) / 2
       : null,
   }
+}
+
+// The chat picks a few questions and often misses the obvious ones (does this person use the Metro at all?). The
+// simulation reads the whole catalog of the crossed surveys and adds the questions whose answers can back a stance.
+export async function suggestValores(topic: string, chosen: Valor[], max = 8): Promise<Valor[]> {
+  const room = max - chosen.length
+  if (room <= 0) return []
+  const catalog = await readOnly(async (sql) => {
+    const out: { encuesta: CrossSurvey; variable: string; pregunta: string }[] = []
+    for (const survey of CROSS_SURVEYS) {
+      const spec = SPECS[survey]
+      const rows = await sql<{ variable: string; pregunta: string }[]>`
+        select distinct on (variable) variable, pregunta from public.${sql(spec.variables)}
+        where pregunta is not null and pregunta <> ''
+        order by variable, ${sql(spec.edition)}::text desc`
+      out.push(...rows.map((r) => ({ encuesta: survey, ...r })))
+    }
+    return out
+  })
+  const taken = new Set(chosen.map((v) => `${v.encuesta}:${v.variable}`))
+  const { output } = await limited(() =>
+    generateText({
+      model: anthropic(process.env.CHAT_MODEL ?? 'claude-haiku-5-5'),
+      output: Output.object({
+        schema: z.object({ elegidas: z.array(z.number().int()) }),
+      }),
+      prompt: `Vamos a simular cómo reaccionan personas de Santiago a esto: ${topic}
+Cada persona simulada hereda las respuestas de una persona real parecida en estas encuestas. Elige hasta ${room} preguntas cuyas respuestas digan, para una persona concreta, si este cambio la toca y cómo lo vería: si usa lo que cambia, cuánto gasta o tarda, qué opina del tema o de algo muy cercano. Prefiere preguntas sobre su conducta y su situación antes que opiniones generales. No elijas sexo, edad, educación ni comuna. Devuelve solo los números.
+
+${catalog.map((c, i) => `${i}. [${c.encuesta}] ${c.pregunta.slice(0, 140)}`).join('\n')}`,
+    }),
+  )
+  return output.elegidas
+    .map((i) => catalog[i])
+    .filter((c): c is (typeof catalog)[number] => Boolean(c))
+    .filter((c) => !taken.has(`${c.encuesta}:${c.variable}`))
+    .slice(0, room)
+    .map(({ encuesta, variable }) => ({ encuesta, variable }))
 }

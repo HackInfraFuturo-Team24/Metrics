@@ -587,14 +587,15 @@ export const tools = {
         .optional()
         .describe('Alternativas de la pregunta, si no son las de apoyo y rechazo'),
       agentes: z.number().int().min(10).max(200).default(200),
-      rondas: z.number().int().min(1).max(5).default(5),
-      explicar: z
+      rondas: z
         .number()
         .int()
         .min(0)
-        .max(15)
-        .default(8)
-        .describe('Agentes por anillo que explican su postura con Haiku'),
+        .max(5)
+        .default(2)
+        .describe(
+          'Rondas de conversación; la opinión inicial es la ronda 0 y es el resultado principal',
+        ),
     }),
     execute: async function* ({
       proyecto,
@@ -607,7 +608,6 @@ export const tools = {
       opciones,
       agentes,
       rondas,
-      explicar,
     }) {
       if (!subqKey()) {
         yield { error: 'Falta SUBQ_API_KEY en el .env.' }
@@ -626,7 +626,6 @@ export const tools = {
         valores,
         pregunta,
         opciones,
-        explicar,
       })
     },
     toModelOutput: ({ output }) => ({ type: 'json', value: summarizeForModel(output) }),

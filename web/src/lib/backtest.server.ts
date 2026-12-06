@@ -1,5 +1,5 @@
 import { readOnly } from './db.server'
-import { simulateProject } from './simulation.server'
+import { NO_MOTIVE, simulateProject } from './simulation.server'
 
 // Neither table stores coordinates; these come from OpenStreetMap (Nominatim) and are approximate.
 const PLACES: Record<string, { lugar: string; lat: number; lon: number }> = {
@@ -134,8 +134,16 @@ const winner = (d: Record<string, number>) =>
     null,
   )
 
-function compare(real: Record<string, number>, simulated: Record<string, number> | null) {
-  if (!simulated) return { acierta: null, error_ganador: null, tvd: null }
+// Agents without a concrete motive would not show up to vote: the comparison spreads only the grounded ones.
+function grounded(simulated: Record<string, number>) {
+  const { [NO_MOTIVE]: _, ...rest } = simulated
+  const total = Object.values(rest).reduce((s, v) => s + v, 0)
+  return total ? Object.fromEntries(Object.entries(rest).map(([k, v]) => [k, v / total])) : rest
+}
+
+function compare(real: Record<string, number>, raw: Record<string, number> | null) {
+  if (!raw) return { acierta: null, error_ganador: null, tvd: null }
+  const simulated = grounded(raw)
   const top = winner(real)!
   return {
     acierta: winner(simulated)?.[0] === top[0],
@@ -208,7 +216,6 @@ export async function* backtest(
         lon: c.lon,
         pregunta: c.pregunta,
         opciones: c.opciones,
-        explicar: 0,
         calibrar: false,
       })) {
         if (snap.error !== null) {
