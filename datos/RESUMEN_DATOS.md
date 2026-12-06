@@ -65,6 +65,15 @@ Citar a COES/ELSOC al usar los datos.
 - [ ] Observaciones ciudadanas SEIA de un proyecto ya evaluado (validación del caso urbano).
 - [ ] Servel, solo si se decide validar con plebiscito.
 
+## Fuentes y cómo citarlas
+
+- Instituto Nacional de Estadísticas (INE). (2025). *Censo de Población y Vivienda 2024: bases de microdatos, base a nivel de manzana-entidad y cartografía censal*. Santiago, Chile. https://censo2024.ine.gob.cl/resultados/
+- Ministerio de Desarrollo Social y Familia. (2024). *Encuesta de Caracterización Socioeconómica Nacional (CASEN) 2022* [base de datos, versión 18-03-2024]. Observatorio Social. https://observatorio.ministeriodesarrollosocial.gob.cl/encuesta-casen-2022
+- Centro de Estudios de Conflicto y Cohesión Social (COES). (2022). *Estudio Longitudinal Social de Chile (ELSOC) 2016–2021* [dataset]. Harvard Dataverse. https://doi.org/10.7910/DVN/LQMURF
+- Centro de Estudios de Conflicto y Cohesión Social (COES). (2024). *Estudio Longitudinal Social de Chile (ELSOC) 2016–2023* [dataset]. Harvard Dataverse. https://doi.org/10.7910/DVN/LD4BPH
+- Centro de Estudios de Conflicto y Cohesión Social (COES). (2021). *Datos territoriales ELSOC 2016, 2017, 2018 y 2019* [datasets]. Harvard Dataverse. https://doi.org/10.7910/DVN/H3LLXI · https://doi.org/10.7910/DVN/7VZJ5V · https://doi.org/10.7910/DVN/CMVQCN · https://doi.org/10.7910/DVN/QHLYPC
+- Observatorio de Conflictos (COES). *Base acumulada de conflictos* [dataset, pendiente de descarga]. Harvard Dataverse. https://doi.org/10.7910/DVN/GKQXBR
+
 ## Privacidad
 
 Todos los microdatos son anónimos y publicados por sus fuentes con control de divulgación.
