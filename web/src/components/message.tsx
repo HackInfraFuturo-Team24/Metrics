@@ -12,6 +12,7 @@ import { InspectorButton } from './inspector'
 import { MarkdownText } from './markdown'
 import { MessageFooter } from './message-footer'
 import { ToolView } from './tools/tool-view'
+import { splitLinks } from '#/lib/links'
 
 const INLINE = new Set<ToolName>([
   'simularProyecto',
@@ -20,6 +21,7 @@ const INLINE = new Set<ToolName>([
   'distribucionRespuestas',
   'mostrar',
   'ilustrarProyecto',
+  'mostrarEdificio',
 ])
 
 function summary(part: ToolPart): string {
@@ -80,7 +82,24 @@ function UserMessage({ message }: { message: ChatMessage }) {
           ))}
         </ul>
       )}
-      <div>{text}</div>
+      <div>
+        {splitLinks(text).map((piece, i) =>
+          'url' in piece ? (
+            <a
+              key={i}
+              className="sent-link"
+              href={piece.url}
+              target="_blank"
+              rel="noreferrer"
+              title={piece.url}
+            >
+              {piece.label}
+            </a>
+          ) : (
+            piece.text
+          ),
+        )}
+      </div>
     </div>
   )
 }
