@@ -114,6 +114,27 @@ The consultation and appeal counts are not representative samples of residents. 
 
 To reproduce the import, run `python3 scripts/cargar_croma.py` from the repository root with Python 3.10+, `psql`, `pdftotext` and the PostgreSQL settings in `.env` used by `connect-db.sh`. The script applies [`sql/002_croma.sql`](sql/002_croma.sql), upserts the data, and reads it back for verification. Use `--dry-run` to download and parse without writing to Supabase, and `--download-dir /path/to/files` to retain the source files locally.
 
+## Team 14 urban data (Supabase: `santiago`)
+
+The private `santiago` schema contains a pinned snapshot of the public [Santiaguito data pack](https://github.com/platanus-hack/platanus-hack-26-cl-team-14/tree/1b9ac4ba86a21897cc65db4edc89295924fc99da). It does not replace the existing public zoning, school, health or transit tables.
+
+The snapshot preserves 233 files. The 28 SQL layers contain 160,269 rows, including 158,429 geometries. They cover census blocks and communes, built floor area and building permits, Tobalaba footprints, points of interest and services, parks, streets, cycling, and current or planned metro infrastructure. The remaining 205 files are archived without a second queryable copy.
+
+- `santiago.fuentes` lists each source file, its fixed URL, documentation, evidence type, SHA-256 and SQL row count.
+- `santiago.registros` exposes selected urban datasets through SQL. Source attributes stay in `atributos` (CSV values remain text); geometries are in `geom` (EPSG:4326, GiST index). Filter by `archivo` before comparing or aggregating.
+- `santiago.archivos` preserves every imported file byte for byte, including the larger building mesh and road surfaces, transport observations, model inputs and simulated replays. Join chunks by `archivo` and concatenate `contenido` in `parte` order. Decompress the result only if `fuentes.compresion = 'gzip'` to recover the original file. Files already compressed upstream retain their original compression.
+
+Use `data/mvp/land_use.csv` for built floor area by use, not for permitted land use. Filter by year and area type: the 2021 municipal blocks cover only the commune of Santiago (CUT 13101); other rows cover different geographies and years. `land_use_blocks.csv` is an estimated spatial crosswalk, not a new cadastral survey. The indexed building layer covers Tobalaba and its surroundings. Its Overture footprints include heights from several sources, including a 6 m fallback. The archived metropolitan render mesh contains 279,385 mapped and 459,845 generated footprint records. Keep planned metro infrastructure and simulated scenarios separate from observations. Preserve source attribution and license notices when reusing data.
+
+```sql
+select archivo, tipo, filas from santiago.fuentes order by archivo;
+
+select atributos, geom from santiago.registros
+where archivo = 'data/mvp/activity_points.csv' and atributos->>'cut' = '13123';
+```
+
+Run `uv run --script scripts/cargar_santiago.py ../platanus-hack-26-cl-team-14` with the PostgreSQL settings in the root `.env`. Add `--dry-run` to inventory and parse the pinned files without connecting to Supabase. An unchanged rerun verifies the existing data instead of rewriting it. The import reads the checked-in data and selected source notes, not upstream downloads mentioned in those notes, untracked files, or application code and media.
+
 ## Interpreting results
 
 Simulated responses are model outputs, not evidence of what residents think or how they would vote. Matching a demographic distribution does not establish that the panel's opinions are representative. Use the results to refine survey questions and identify topics to raise in a real consultation, not as a substitute for one.
