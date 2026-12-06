@@ -66,6 +66,7 @@ type RecordTable = {
   source: string | null
   geom: string | null
   nameCol: string | null
+  fallbackName: string | null
   detail: string | null
   date: string | null
   url: string | null
@@ -128,6 +129,7 @@ async function recordTables(sql: Sql): Promise<RecordTable[]> {
       source: clip(t.description, 200),
       geom,
       nameCol: first(NAME),
+      fallbackName: first(['descripcion', 'destino']),
       detail: first(DETAIL),
       date: first(DATE),
       url: first(URL_COLUMNS),
@@ -157,7 +159,7 @@ async function nearby(
     select count(*)::int as total from public.${sql(t.name)} t where ${within}`
   if (!total) return null
   const items = await sql<FichaItem[]>`
-    select ${text(sql, t.nameCol)} as titulo, ${text(sql, t.detail)} as detalle,
+    select coalesce(${text(sql, t.nameCol)}, ${text(sql, t.fallbackName)}) as titulo, ${text(sql, t.detail)} as detalle,
            ${text(sql, t.date)} as fecha, ${text(sql, t.titular)} as titular,
            round(extensions.st_distance(${geog}, ${point}))::int as distancia_m,
            ${text(sql, t.url)} as url
