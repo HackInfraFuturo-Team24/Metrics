@@ -1,0 +1,5 @@
+id: no-sql-unsafe
+valid:
+  - 'await sql`select * from public.dga_acuiferos where cod_shac = ${code}`'
+invalid:
+  - 'await sql.unsafe(`select * from ${table}`)'

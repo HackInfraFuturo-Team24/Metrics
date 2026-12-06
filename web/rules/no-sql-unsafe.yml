@@ -1,0 +1,9 @@
+id: no-sql-unsafe
+language: TypeScript
+severity: error
+message: sql.unsafe() salta el escape de postgres.js, y los argumentos de las tools los elige el modelo.
+note: |
+  Usa el template etiquetado sql`... ${valor}` para valores y sql(nombre) para identificadores.
+  Valida nombres de tabla contra el catálogo (listTables) antes de usarlos. Consulta siempre dentro de readOnly().
+rule:
+  pattern: $SQL.unsafe($$$)

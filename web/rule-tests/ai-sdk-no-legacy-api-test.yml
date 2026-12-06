@@ -1,0 +1,9 @@
+id: ai-sdk-no-legacy-api
+valid:
+  - 'createUIMessageStreamResponse({ stream: toUIMessageStream({ stream: result.stream }) })'
+  - 'streamText({ model, stopWhen: isStepCount(5) })'
+  - "tool({ description: 'x', inputSchema: z.object({}), execute })"
+invalid:
+  - 'return result.toDataStreamResponse()'
+  - 'streamText({ model, maxSteps: 5 })'
+  - "tool({ description: 'x', parameters: z.object({}), execute })"

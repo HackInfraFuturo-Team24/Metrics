@@ -1,0 +1,17 @@
+id: ai-sdk-no-legacy-api
+language: TypeScript
+severity: error
+message: API de AI SDK 4 o anterior. Este proyecto usa ai@7.
+note: |
+  Usa createUIMessageStreamResponse({ stream: toUIMessageStream({ stream: result.stream }) }),
+  stopWhen: isStepCount(n) en vez de maxSteps, e inputSchema en vez de parameters en tool().
+  Revisa la doc actual con Context7 (/websites/ai-sdk_dev) antes de escribir código de AI SDK.
+rule:
+  any:
+    - pattern: $R.toDataStreamResponse($$$)
+    - pattern: $R.toAIStreamResponse($$$)
+    - kind: pair
+      has:
+        field: key
+        regex: ^maxSteps$
+    - pattern: 'tool({ $$$, parameters: $P, $$$ })'

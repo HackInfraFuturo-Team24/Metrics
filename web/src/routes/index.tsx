@@ -1,0 +1,103 @@
+import { useChat } from '@ai-sdk/react'
+import { createFileRoute } from '@tanstack/react-router'
+import { Button } from '@ui-sdk/react/button'
+import { Textarea } from '@ui-sdk/react/textarea'
+import { DefaultChatTransport } from 'ai'
+import { useRef, useState } from 'react'
+import { Message } from '#/components/message'
+import type { ChatMessage } from '#/lib/chat-types'
+import { getHome } from '#/lib/suggestions'
+
+export const Route = createFileRoute('/')({
+  loader: () => getHome(),
+  component: Home,
+})
+
+function Home() {
+  const home = Route.useLoaderData()
+  const [input, setInput] = useState('')
+  const { messages, sendMessage, status, error } = useChat<ChatMessage>({
+    transport: new DefaultChatTransport({ api: '/api/chat' }),
+  })
+  const busy = status === 'submitted' || status === 'streaming'
+
+  const anchor = useRef<HTMLDivElement>(null)
+
+  const send = (text: string) => {
+    if (busy || !text.trim()) return
+    // Bring the anchor into view once; from there CSS scroll anchoring follows the stream.
+    anchor.current?.scrollIntoView({ block: 'end' })
+    void sendMessage({ text })
+    setInput('')
+  }
+
+  return (
+    <>
+      <header className="topbar">
+        <span className="brand">Metrics</span>
+        <span className="tag">Santiago · demo</span>
+      </header>
+
+      <section className="hero">
+        <h1>¿Qué pasa si…?</h1>
+        <p>
+          Pregunta por un proyecto en tu comuna. El asistente consulta las encuestas y los datos
+          territoriales cargados y responde con tablas, gráficos y la fuente de cada dato.
+        </p>
+        <div className="chips">
+          {home.suggestions.map((s) => (
+            <Button key={s.label} className="chip" disabled={busy} onClick={() => send(s.prompt)}>
+              {s.label}
+            </Button>
+          ))}
+        </div>
+        <p className="status">
+          <span className={home.connected ? 'dot' : 'dot dot-error'} />
+          {home.connected
+            ? `Supabase conectado · ${home.tables} tablas · ${home.surveys.join(', ')}`
+            : 'Sin conexión a Supabase: revisa las variables PG* del .env en la raíz del repo'}
+        </p>
+      </section>
+
+      <main className="chat" aria-live="polite">
+        {messages.map((m) => (
+          <Message key={m.id} message={m} />
+        ))}
+        {status === 'submitted' && (
+          <div className="msg assistant">
+            <span className="spinner" aria-label="Pensando" />
+          </div>
+        )}
+        {error && <p className="chat-error">{error.message}</p>}
+      </main>
+      <div ref={anchor} className="scroll-anchor" />
+
+      <div className="composer">
+        <form
+          onSubmit={(event) => {
+            event.preventDefault()
+            send(input)
+          }}
+        >
+          <Textarea
+            aria-label="Pregunta"
+            placeholder="Pregunta qué pasa si…"
+            value={input}
+            onValueChange={(value) => setInput(value)}
+            submitShortcut="enter"
+            onSubmit={(value) => send(value)}
+            autoResize
+            rows={1}
+          />
+          <Button type="submit" className="send" disabled={busy || !input.trim()}>
+            Preguntar
+          </Button>
+        </form>
+        <p className="note">
+          Los datos vienen de Supabase. Las respuestas del modelo pueden equivocarse; revisa la
+          fuente.
+        </p>
+      </div>
+    </>
+  )
+}

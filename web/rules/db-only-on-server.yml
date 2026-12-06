@@ -1,0 +1,17 @@
+id: db-only-on-server
+language: Tsx
+severity: error
+message: La base y las tools se importan solo desde código de servidor.
+note: |
+  Los componentes y rutas de cliente importan tipos con `import type` (lib/chat-types.ts) o llaman
+  a un createServerFn. Así PG* y postgres.js no llegan al bundle del navegador.
+files:
+  - src/components/**
+rule:
+  all:
+    - kind: import_statement
+    - not:
+        regex: ^import type
+    - has:
+        kind: string
+        regex: (db|tools|catalog)\.server|^['"]postgres['"]$

@@ -1,0 +1,6 @@
+id: use-chat-no-legacy-input
+valid:
+  - "const { messages, sendMessage } = useChat({ transport: new DefaultChatTransport({ api: '/api/chat' }) })"
+invalid:
+  - 'const { messages, input, handleSubmit } = useChat()'
+  - "const { messages } = useChat({ api: '/api/chat' })"

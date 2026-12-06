@@ -1,0 +1,25 @@
+id: use-chat-no-legacy-input
+language: Tsx
+severity: error
+message: useChat ya no maneja el input. Este proyecto usa @ai-sdk/react con ai@7.
+note: |
+  Guarda el texto con useState y envía con sendMessage({ text }). Pasa el endpoint con
+  transport: new DefaultChatTransport({ api: '/api/chat' }), no con api: en useChat.
+rule:
+  any:
+    - pattern: 'const { $$$, handleSubmit, $$$ } = useChat($$$)'
+    - pattern: 'const { $$$, handleInputChange, $$$ } = useChat($$$)'
+    - pattern: 'const { $$$, input, $$$ } = useChat($$$)'
+    - kind: pair
+      has:
+        field: key
+        regex: ^api$
+      inside:
+        kind: object
+        inside:
+          kind: arguments
+          inside:
+            kind: call_expression
+            has:
+              field: function
+              regex: ^useChat$

@@ -1,0 +1,7 @@
+id: db-only-on-server
+valid:
+  - "import type { ToolOutput } from '#/lib/chat-types'"
+  - "import type { tools } from '#/lib/tools.server'"
+invalid:
+  - "import { readOnly } from '#/lib/db.server'"
+  - "import postgres from 'postgres'"
