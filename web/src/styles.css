@@ -1600,3 +1600,11 @@ body * {
     transform: none;
   }
 }
+
+.file-text {
+  margin: 0;
+  max-height: 22rem;
+  overflow: auto;
+  white-space: pre-wrap;
+  font: 0.8125rem/1.5 var(--mono);
+}

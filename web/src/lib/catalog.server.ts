@@ -8,7 +8,7 @@ export type TableInfo = {
   description: string | null
 }
 
-const SCHEMAS = ['public', 'data', 'croma']
+export const SCHEMAS = ['public', 'data', 'croma', 'santiago']
 
 export function listTables() {
   return readOnly(
