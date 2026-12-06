@@ -12,6 +12,8 @@ import {
   chatRequestSchema,
   detectRepeatedToolCall,
   estimateHaikuCostUsd,
+  QUICK_PANEL,
+  quickPanelRequested,
   type RunTelemetry,
   type TraceSpan,
 } from '#/lib/agentic'
@@ -93,6 +95,28 @@ export const Route = createFileRoute('/api/chat')({
         }
         const messages = validated.data.messages as unknown as UIMessage[]
         const hitl = validated.data.hitl ?? true
+        const quick = quickPanelRequested(messages)
+        const simulate = tools.simularProyecto
+        const requestTools = quick
+          ? {
+              ...tools,
+              simularProyecto: {
+                ...simulate,
+                execute: (
+                  input: Parameters<NonNullable<typeof simulate.execute>>[0],
+                  options: Parameters<NonNullable<typeof simulate.execute>>[1],
+                ) =>
+                  simulate.execute!(
+                    {
+                      ...input,
+                      agentes: Math.min(input.agentes, QUICK_PANEL.agentes),
+                      rondas: Math.min(input.rondas, QUICK_PANEL.rondas),
+                    },
+                    options,
+                  ),
+              },
+            }
+          : tools
         const modelName = process.env.CHAT_MODEL ?? 'claude-haiku-5-5'
         const runStart = Date.now()
         let stepCount = 0
@@ -106,14 +130,20 @@ export const Route = createFileRoute('/api/chat')({
           model: anthropic(modelName),
           system: SYSTEM,
           messages: await convertToModelMessages(onlyInlineFiles(messages), { tools }),
-          tools,
+          tools: requestTools,
           abortSignal: request.signal,
           toolApproval: hitl
             ? {
-                simularProyecto: (input) => ({
-                  type: 'user-approval',
-                  reason: `Simulación de ${input.agentes ?? 200} agentes × ${(input.rondas ?? 2) + 1} rondas en ${input.comuna}`,
-                }),
+                simularProyecto: (input) =>
+                  quick
+                    ? {
+                        type: 'approved',
+                        reason: `${QUICK_PANEL.approved}: ${QUICK_PANEL.agentes} agentes × ${QUICK_PANEL.rondas + 1} rondas en ${input.comuna}`,
+                      }
+                    : {
+                        type: 'user-approval',
+                        reason: `Simulación de ${input.agentes ?? 200} agentes × ${(input.rondas ?? 2) + 1} rondas en ${input.comuna}`,
+                      },
                 validarConCasosReales: (input) => ({
                   type: 'user-approval',
                   reason: `Validación sobre 5 votaciones reales (${input.agentes ?? 100} agentes × ${(input.rondas ?? 2) + 1} rondas)`,

@@ -162,6 +162,30 @@ export function detectRepeatedToolCall(
   return null
 }
 
+export const QUICK_PANEL = {
+  agentes: 60,
+  rondas: 2,
+  reason:
+    'El usuario pidió una versión rápida primero: corre simularProyecto con agentes: 60 y rondas: 2.',
+  approved: 'Versión rápida elegida por el usuario',
+}
+
+type LooseMessage = { role: string; parts: unknown[] }
+
+// The model ignores the agent count in a denial reason, so the server reads the user's choice from the answer being continued.
+export function quickPanelRequested(messages: LooseMessage[]): boolean {
+  const last = messages.at(-1)
+  if (last?.role !== 'assistant') return false
+  return last.parts.some((part) => {
+    const p = part as { type?: string; approval?: { approved?: boolean; reason?: string } }
+    return (
+      p.type === 'tool-simularProyecto' &&
+      p.approval?.approved === false &&
+      p.approval.reason === QUICK_PANEL.reason
+    )
+  })
+}
+
 export function formatUsd(usd: number): string {
   if (usd < 0.0001) return '<$0.0001'
   if (usd < 0.01) return `$${usd.toFixed(4)}`

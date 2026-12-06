@@ -94,7 +94,7 @@ function Home() {
               title="Pedir aprobación antes de correr simulaciones largas"
             >
               <span className="hitl-dot" aria-hidden="true" />
-              HITL {hitl ? 'activo' : 'auto'}
+              {hitl ? 'Pide aprobación' : 'Sin aprobación'}
             </Button>
             <span className="tag">Santiago · demo</span>
             {viewer && (

@@ -9,6 +9,8 @@ import {
   estimateSimulationBudget,
   friendlyError,
   mulberry32,
+  QUICK_PANEL,
+  quickPanelRequested,
 } from '../src/lib/agentic.ts'
 import { project } from '../src/lib/flow.ts'
 
@@ -168,5 +170,31 @@ describe('Haiku 5.5 prices (platform.claude.com/docs/en/about-claude/pricing, 6 
   it('switches to $0.50 / $0.05 / $2.50 when the prompt is over 100K tokens', () => {
     assert.equal(estimateHaikuCostUsd(200_000, 10_000), 0.125)
     assert.equal(estimateHaikuCostUsd(200_000, 0, 100_000), 0.055)
+  })
+})
+
+const ask = (approval) => ({
+  id: 'a1',
+  role: 'assistant',
+  parts: [{ type: 'tool-simularProyecto', state: 'approval-responded', approval }],
+})
+
+describe('quick panel choice', () => {
+  it('is read from the answer being continued', () => {
+    assert.equal(
+      quickPanelRequested([ask({ id: 'x', approved: false, reason: QUICK_PANEL.reason })]),
+      true,
+    )
+  })
+  it('does not apply to a plain cancel, an approval, or an earlier turn', () => {
+    assert.equal(
+      quickPanelRequested([
+        ask({ id: 'x', approved: false, reason: 'Cancelado por el usuario antes de ejecutar.' }),
+      ]),
+      false,
+    )
+    assert.equal(quickPanelRequested([ask({ id: 'x', approved: true })]), false)
+    const earlier = ask({ id: 'x', approved: false, reason: QUICK_PANEL.reason })
+    assert.equal(quickPanelRequested([earlier, { id: 'u2', role: 'user', parts: [] }]), false)
   })
 })

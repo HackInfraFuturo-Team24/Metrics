@@ -1,5 +1,5 @@
 import { Button } from '@ui-sdk/react/button'
-import { estimateSimulationBudget, formatUsd } from '#/lib/agentic'
+import { estimateSimulationBudget, formatUsd, QUICK_PANEL } from '#/lib/agentic'
 import type { ToolPart } from '#/lib/flow'
 import { toolName } from '#/lib/flow'
 import { SurveyBadge } from './survey-badge'
@@ -51,7 +51,17 @@ export function DecisionInbox({
   const name = toolName(part)
   const isSim = name === 'simularProyecto'
   const isBacktest = name === 'validarConCasosReales'
-  const sim = (isSim ? (part.input ?? {}) : {}) as SimInput
+  const asked = (isSim ? (part.input ?? {}) : {}) as SimInput
+  // The server runs the quick panel whatever the model wrote, so the card shows what actually runs.
+  const quick =
+    'reason' in part.approval && part.approval.reason?.startsWith(QUICK_PANEL.approved) === true
+  const sim: SimInput = quick
+    ? {
+        ...asked,
+        agentes: QUICK_PANEL.agentes,
+        rondas: Math.min(asked.rondas ?? 2, QUICK_PANEL.rondas),
+      }
+    : asked
   const bt = (isBacktest ? (part.input ?? {}) : {}) as BacktestInput
 
   const budget = isSim
@@ -84,7 +94,7 @@ export function DecisionInbox({
       <header className="decision-head">
         <span className="decision-badge" data-status={status}>
           {status === 'pending'
-            ? 'Human-in-the-loop · Aprobación requerida'
+            ? 'Aprobación requerida'
             : status === 'approved'
               ? 'Aprobado'
               : 'Rechazado'}
@@ -103,7 +113,7 @@ export function DecisionInbox({
                 ? ` · ${sim.lat.toFixed(4)}, ${sim.lon.toFixed(4)}`
                 : ''}
               {' · '}
-              {sim.agentes ?? 200} agentes · {sim.rondas ?? 5} rondas
+              {sim.agentes ?? 200} agentes · {sim.rondas ?? 2} rondas
               {sim.valores?.length ? ` · ${sim.valores.length} variables de encuesta` : ''}
             </p>
             {sim.valores && sim.valores.length > 0 ? (
@@ -163,7 +173,7 @@ export function DecisionInbox({
           >
             Aprobar y ejecutar
           </Button>
-          {isSim && (sim.agentes ?? 200) > 60 ? (
+          {isSim && (sim.agentes ?? 200) > QUICK_PANEL.agentes ? (
             <Button
               className="decision-btn"
               disabled={disabled}
@@ -171,8 +181,7 @@ export function DecisionInbox({
                 void onRespond({
                   id: part.approval.id,
                   approved: false,
-                  reason:
-                    'El usuario pidió una versión rápida primero: corre simularProyecto con agentes: 60 y rondas: 2.',
+                  reason: QUICK_PANEL.reason,
                 })
               }
             >
