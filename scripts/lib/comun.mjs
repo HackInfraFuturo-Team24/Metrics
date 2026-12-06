@@ -1,10 +1,35 @@
 // Utilidades compartidas por los scripts de carga.
 import { inflateRawSync } from 'node:zlib';
-import { execSync } from 'node:child_process';
+import { execSync, spawnSync } from 'node:child_process';
+import { randomBytes } from 'node:crypto';
 
 process.loadEnvFile(new URL('../../.env', import.meta.url));
 const { SUPABASE_URL, SUPABASE_SECRET_KEY } = process.env;
-if (!SUPABASE_URL || !SUPABASE_SECRET_KEY) throw new Error('Faltan SUPABASE_URL o SUPABASE_SECRET_KEY en .env');
+/**
+ * Destino de la carga. Por defecto Supabase (REST). Con DESTINO=local en .env o el flag --local,
+ * se escribe en el PostgreSQL local de Joaquín (metrics_mejorada, compartido por Tailscale) usando psql.
+ * Variables: LOCAL_PSQL (ruta a psql), LOCAL_PGPASSFILE, LOCAL_PGHOST, LOCAL_PGPORT, LOCAL_PGUSER, LOCAL_PGDATABASE.
+ */
+export const LOCAL = process.env.DESTINO === 'local' || process.argv.includes('--local');
+if (!LOCAL && (!SUPABASE_URL || !SUPABASE_SECRET_KEY)) throw new Error('Faltan SUPABASE_URL o SUPABASE_SECRET_KEY en .env');
+if (LOCAL) console.log('🖥️  Destino: PostgreSQL local ' + (process.env.LOCAL_PGDATABASE ?? 'metrics_mejorada') + ' (no Supabase)');
+
+/** Ejecuta SQL en el PostgreSQL local con psql y devuelve la salida (sin encabezados). */
+export function sqlLocal(sql) {
+  const r = spawnSync(process.env.LOCAL_PSQL ?? 'psql', [
+    '-h', process.env.LOCAL_PGHOST ?? '127.0.0.1', '-p', process.env.LOCAL_PGPORT ?? '55443',
+    '-U', process.env.LOCAL_PGUSER ?? 'metrics_local', '-d', process.env.LOCAL_PGDATABASE ?? 'metrics_mejorada',
+    '-X', '-q', '-t', '-A', '-v', 'ON_ERROR_STOP=1',
+  ], {
+    input: sql, encoding: 'utf8', maxBuffer: 1 << 30,
+    env: { ...process.env, PGCLIENTENCODING: 'UTF8', ...(process.env.LOCAL_PGPASSFILE ? { PGPASSFILE: process.env.LOCAL_PGPASSFILE } : {}) },
+  });
+  if (r.error) throw r.error;
+  if (r.status !== 0) throw new Error('psql: ' + r.stderr);
+  return r.stdout.trim();
+}
+const literal = (texto) => { const t = '$j' + randomBytes(4).toString('hex') + '$'; return t + texto + t; };
+const ident = (n) => '"' + String(n).replace(/"/g, '""') + '"';
 
 const HEADERS = {
   apikey: SUPABASE_SECRET_KEY,
@@ -27,10 +52,15 @@ export function quienCarga() {
  * URL de origen, se detiene para no duplicar. Para recargar algo ajeno a propósito: --forzar
  */
 export async function revisarFuente({ tabla, fuente_url }) {
+  let previas;
+  if (LOCAL) {
+    previas = JSON.parse(sqlLocal("select coalesce(json_agg(r), '[]') from registro_cargas r where tabla = " + literal(tabla) + ' or fuente_url = ' + literal(fuente_url)));
+  } else {
   const q = `or=(tabla.eq.${encodeURIComponent(tabla)},fuente_url.eq.${encodeURIComponent(fuente_url)})`;
   const res = await fetch(`${SUPABASE_URL}/rest/v1/registro_cargas?select=*&${q}`, { headers: HEADERS });
   if (!res.ok) throw new Error(`No pude leer registro_cargas: HTTP ${res.status} ${await res.text()}`);
-  const previas = await res.json();
+  previas = await res.json();
+  }
   const yo = quienCarga();
   const ajenas = previas.filter((p) => p.cargado_por !== yo);
   for (const p of previas) {
@@ -46,6 +76,14 @@ export async function revisarFuente({ tabla, fuente_url }) {
 
 /** Registra (o actualiza) la carga en registro_cargas DESPUÉS de subir los datos. */
 export async function registrarCarga({ tabla, fuente, organismo, fuente_url, cobertura, filas, script, notas }) {
+  if (LOCAL) {
+    await upsert('registro_cargas', [{
+      tabla, fuente, organismo, fuente_url, cobertura, filas, script, notas: notas ?? null,
+      cargado_por: quienCarga(), ultima_carga: new Date().toISOString(),
+    }], 'tabla');
+    console.log('✅ Registrada en registro_cargas (local): ' + tabla + ' (' + filas + ' filas, por ' + quienCarga() + ').');
+    return;
+  }
   const res = await fetch(`${SUPABASE_URL}/rest/v1/registro_cargas?on_conflict=tabla`, {
     method: 'POST',
     headers: { ...HEADERS, Prefer: 'resolution=merge-duplicates,return=minimal' },
@@ -60,6 +98,20 @@ export async function registrarCarga({ tabla, fuente, organismo, fuente_url, cob
 
 /** Inserta o actualiza filas en una tabla de Supabase, en lotes. */
 export async function upsert(tabla, filas, onConflict, lote = 1000) {
+  if (LOCAL) {
+    const clave = onConflict.split(',').map((c) => c.trim());
+    for (let i = 0; i < filas.length; i += lote) {
+      const parte = filas.slice(i, i + lote);
+      const cols = [...new Set(parte.flatMap(Object.keys))];
+      const lista = cols.map(ident).join(', ');
+      const resto = cols.filter((c) => !clave.includes(c));
+      const accion = resto.length ? 'do update set ' + resto.map((c) => ident(c) + ' = excluded.' + ident(c)).join(', ') : 'do nothing';
+      sqlLocal('insert into public.' + ident(tabla) + ' (' + lista + ') select ' + lista +
+        ' from json_populate_recordset(null::public.' + ident(tabla) + ', ' + literal(JSON.stringify(parte)) + ')' +
+        ' on conflict (' + clave.map(ident).join(', ') + ') ' + accion + ';');
+    }
+    return;
+  }
   for (let i = 0; i < filas.length; i += lote) {
     const res = await fetch(`${SUPABASE_URL}/rest/v1/${tabla}?on_conflict=${onConflict}`, {
       method: 'POST',

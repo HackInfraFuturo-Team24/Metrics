@@ -96,6 +96,22 @@ where extensions.st_dwithin(c.geom::extensions.geography, p.g, 1000);
 - Only the RM and the useful variables are uploaded; large files (CASEN is 1.6 GB, ENUSC 276 MB) are read locally and never stored whole. The database used about 155 MB of 500 MB on 2026-12-06 (all tables, including teammates' census and croma tables).
 - `scripts/lib/comun.mjs` (batch upserts, ArcGIS paging, CSV/XLSX/ZIP readers, `registro_cargas` checks), `scripts/lib/stata.mjs` (Stata `.dta` reader that can read selected columns and filter rows) and `scripts/lib/rds.mjs` (R `.rds` reader with lazy columns and haven labels) have no dependencies; Node 20 or later is enough.
 - Not loaded: the Encuesta de Calidad de Vida Urbana 2015/2018 (MINVU). The only server that hosted its files (calidaddevida.colabora.minvu.cl) no longer exists and no mirror was found.
+- `scripts/lib/spss.mjs` reads SPSS `.sav` files (bytecode compression, variable and value labels, long names, UTF-8), also without dependencies.
+
+## Data in the local PostgreSQL (Joaquín's notebook, via Tailscale)
+
+Supabase reached 488 of 500 MB on 2026-12-06 (the free plan turns read-only above 500 MB), so **new data is loaded into a PostgreSQL 17 running on Joaquín's notebook** and shared with the team over Tailscale with a **read-only** user. It holds a full copy of the Supabase `public`, `croma` and `mejorada` schemas (database `metrics_mejorada`) plus the Census person microdata (database `censo_santiago_personas`, schema `censo`, 7.4 M people). It only works while the notebook is on.
+
+- Connection: ask Joaquín for the Tailscale invite and the connection details (host, port, read-only user and password). Never put them in the repo, which is public.
+- It is plain Postgres: there is **no REST API**, so use a Postgres client (`psql`, `pg`, `psycopg`, DBeaver), not `supabase-js`.
+- Tables that exist **only here** (not in Supabase) are listed in this section and in the local `registro_cargas`.
+- To load into it: run a loader with `--local` (or `DESTINO=local` in `.env`) and set the `LOCAL_*` variables shown in `scripts/lib/comun.mjs`. Only Joaquín's admin user can write.
+
+| Table | Survey (publisher) | Year | People | Commune? | What it adds | Read as text with |
+|---|---|---|---|---|---|---|
+| `minvu_espacio_publico_respuestas` | Encuesta de uso y percepción de los espacios públicos en áreas metropolitanas (MINVU, Centro de Estudios de Ciudad y Territorio; fieldwork DESUC-PUC) | Dec 2025 - Jan 2026 | 4,543 by phone: **2,301 Gran Santiago**, 1,127 Gran Valparaíso, 1,115 Gran Concepción (column `ciudad`) | No (city only) | **Whether a mall, supermarket or big store in the neighborhood is positive or negative** (P9_3), same for 10+ storey buildings, social housing and street markets (P9_1-P9_4); satisfaction with the neighborhood (security, cleanliness, connectivity…), quality and sufficiency of sidewalks, plazas, cycle lanes, lighting, trees; neighborhood problems; safety by day and night in plazas, streets and bus stops; how often they use plazas and transit; housing type, tenure and defects; sex, age, education, GSE, income bracket | `minvu_espacio_publico_texto` |
+
+Example (weighted): in Gran Santiago 65.6% say a mall would be positive for their neighborhood and 29.7% negative; 75.7% say a building of more than 10 storeys would be negative. Query in [`sql/016_minvu_espacio_publico.sql`](sql/016_minvu_espacio_publico.sql).
 
 ## Santiago pilot data (Supabase: `croma`)
 
