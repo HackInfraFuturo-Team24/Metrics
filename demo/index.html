@@ -1,0 +1,364 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Impacto · Santiago</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600&family=Inter+Tight:wght@600;700&display=swap" rel="stylesheet">
+<style>
+/* VOICE: clean SaaS like dub.co, calm and exact, a tool that is already in use.
+   IDEA: a chat that answers with components (generative UI), the way a policy desk answers with a dossier.
+   PICTURE: the conversation itself: schematic map, actors, balance, scenarios.
+   COLOUR and TYPE: white or near-black, neutral greys, black buttons; red/amber/green only for who loses or wins. Inter + Inter Tight.
+   LAYOUT: thin header, hero with grid and suggestions, 760px chat column, sticky composer. */
+:root{color-scheme:light dark;--bg:light-dark(#fff,#0a0a0a);--ink:light-dark(#0a0a0a,#fafafa);--mut:light-dark(#737373,#a3a3a3);--line:light-dark(#e5e5e5,#262626);--soft:light-dark(#fafafa,#121212);--soft2:light-dark(#f4f4f5,#1c1c1f);--neg:#e5484d;--mid:#f5a524;--pos:#30a46c;--btn:light-dark(#0a0a0a,#fafafa);--btnInk:light-dark(#fff,#0a0a0a)}
+:root[data-theme=light]{color-scheme:light}:root[data-theme=dark]{color-scheme:dark}
+*{box-sizing:border-box;min-width:0}
+body{margin:0;background:var(--bg);color:var(--ink);font:16px/1.55 Inter,system-ui,sans-serif;overflow-x:clip;-webkit-font-smoothing:antialiased}
+a{color:inherit}
+header{position:sticky;top:0;z-index:5;display:flex;align-items:center;gap:10px;padding:12px max(5vw,16px);background:color-mix(in srgb,var(--bg) 85%,transparent);backdrop-filter:blur(10px);border-bottom:1px solid var(--line)}
+.logo{display:flex;align-items:center;gap:8px;font:600 17px "Inter Tight",Inter,sans-serif}
+.logo svg{width:24px;height:24px}
+.tag{margin-left:auto;font-size:13px;color:var(--mut);border:1px solid var(--line);border-radius:99px;padding:3px 10px;white-space:nowrap}
+.hero{position:relative;padding:clamp(40px,7vw,84px) max(5vw,16px) 28px;text-align:center;overflow:hidden}
+.hero::before{content:"";position:absolute;inset:0;background-image:linear-gradient(var(--line) 1px,transparent 1px),linear-gradient(90deg,var(--line) 1px,transparent 1px);background-size:44px 44px;mask-image:radial-gradient(ellipse 70% 80% at 50% 0%,#000 30%,transparent 75%);opacity:.7;z-index:-1}
+.hero h1{font:700 clamp(34px,6vw,52px)/1.05 "Inter Tight",Inter,sans-serif;letter-spacing:-.02em;margin:0 0 14px;text-wrap:balance}
+.hero p{max-width:560px;margin:0 auto;color:var(--mut);text-wrap:balance}
+.chips{display:flex;flex-wrap:wrap;justify-content:center;gap:8px;margin-top:26px}
+.chip{font:500 14px Inter,sans-serif;min-height:44px;padding:0 16px;border-radius:99px;border:1px solid var(--line);background:var(--bg);color:var(--ink);cursor:pointer;box-shadow:0 1px 2px rgb(0 0 0/.05);transition:border-color .15s,transform .15s}
+.chip:hover{border-color:var(--mut);transform:translateY(-1px)}
+.chip:disabled{opacity:.5;cursor:default;transform:none}
+main{max-width:760px;margin:0 auto;padding:0 16px 140px}
+.msg{margin:22px 0}
+.user{display:flex;justify-content:flex-end}
+.user div{background:var(--soft2);border-radius:18px 18px 4px 18px;padding:10px 16px;max-width:85%}
+.ai{display:grid;gap:12px}
+.ai>p{margin:0}
+.tool{border:1px solid var(--line);border-radius:14px;background:var(--bg);box-shadow:0 1px 3px rgb(0 0 0/.04);overflow:hidden}
+.th{display:flex;align-items:center;gap:8px;padding:10px 14px;border-bottom:1px solid var(--line);background:var(--soft);font-size:13px;color:var(--mut)}
+.th code{font:500 13px ui-monospace,SFMono-Regular,Menlo,monospace;color:var(--ink)}
+.th .st{margin-left:auto;display:flex;align-items:center;gap:6px;white-space:nowrap}
+.dot{width:7px;height:7px;border-radius:50%;background:var(--pos)}
+.spin{width:12px;height:12px;border:2px solid var(--line);border-top-color:var(--ink);border-radius:50%;animation:r .8s linear infinite}
+@keyframes r{to{transform:rotate(360deg)}}
+.tb{padding:14px}
+.args{font:12px/1.5 ui-monospace,Menlo,monospace;color:var(--mut);white-space:pre-wrap;margin:0}
+.fig{position:relative;height:300px;border-radius:10px;background:var(--soft);overflow:hidden}
+.fig>svg{position:absolute;inset:0;width:100%;height:100%}
+.st0{stroke:var(--line);stroke-width:1}
+.rt{stroke:var(--mut);stroke-width:3;fill:none;opacity:.35}
+.ring{fill:none;stroke:var(--mut);stroke-dasharray:3 4;opacity:.6}
+.lbl{font:500 12px Inter,sans-serif;fill:var(--mut)}
+.lblk{font:600 12px Inter,sans-serif;fill:var(--ink)}
+.legend{display:flex;flex-wrap:wrap;gap:6px 16px;font-size:13px;color:var(--mut);margin-top:10px}
+.legend i{display:inline-block;width:8px;height:8px;border-radius:50%;margin-right:6px}
+.facts{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,200px),1fr));gap:8px;margin-top:12px}
+.fact{border:1px solid var(--line);border-radius:10px;padding:10px 12px}
+.fact b{display:block;font:600 18px "Inter Tight",Inter,sans-serif}
+.fact span{font-size:13px;color:var(--mut)}
+.src{display:inline-flex;align-items:center;gap:5px;font-size:13px;color:var(--mut);text-decoration:none;border-bottom:1px dotted var(--mut)}
+.src:hover{color:var(--ink)}
+.actor .src{justify-self:start}
+.src.none{border:0;font-style:italic}
+.bal{display:grid;gap:9px;margin-bottom:16px}
+.br{display:grid;grid-template-columns:minmax(0,11em) minmax(0,1fr) 3.2em;gap:10px;align-items:center;font-size:14px}
+.br em{font-style:normal;text-align:right;font-variant-numeric:tabular-nums;color:var(--mut);white-space:nowrap}
+.tr{position:relative;height:8px;border-radius:4px;background:var(--soft2)}
+.tr::after{content:"";position:absolute;left:50%;top:-3px;bottom:-3px;width:1px;background:var(--mut)}
+.tr i{position:absolute;top:0;bottom:0;border-radius:4px}
+.actors{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,300px),1fr));gap:10px}
+.actor{border:1px solid var(--line);border-radius:12px;padding:12px 14px;display:grid;gap:8px;align-content:start}
+.ah{display:flex;gap:10px;align-items:center}
+.av{flex:none;width:32px;height:32px;border-radius:50%;display:grid;place-items:center;font:600 13px Inter;background:var(--soft2)}
+.ah b{display:block;font-size:15px;line-height:1.25}
+.ah small{color:var(--mut);font-size:13px}
+.pill{margin-left:auto;flex:none;font-size:12px;font-weight:500;padding:2px 9px;border-radius:99px;white-space:nowrap}
+.q{margin:0;font-size:15px}
+.imp{display:flex;flex-wrap:wrap;gap:6px}
+.imp span{font-size:12px;border:1px solid var(--line);border-radius:6px;padding:1px 7px;color:var(--mut)}
+.scen{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,260px),1fr));gap:10px}
+.sc{border:1px solid var(--line);border-radius:12px;padding:14px}
+.sc h4{margin:0 0 10px;font:600 16px "Inter Tight",Inter,sans-serif;display:flex;justify-content:space-between;gap:8px}
+.sc dl{margin:0;display:grid;gap:8px}
+.sc dt{font-size:13px;color:var(--mut)}
+.sc dd{margin:0;font-weight:500}
+.call{margin-top:12px;border-radius:12px;padding:12px 14px;background:var(--soft2);font-size:15px}
+.call b{display:block;margin-bottom:2px}
+.chain{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,180px),1fr));gap:10px}
+.lk{border:1px solid var(--line);border-radius:12px;padding:12px;position:relative}
+.lk b{display:block;font:600 22px "Inter Tight",Inter,sans-serif;white-space:nowrap}
+.lk span{font-size:13px;color:var(--mut)}
+.composer{position:fixed;left:0;right:0;bottom:0;padding:12px 16px 16px;background:linear-gradient(transparent,var(--bg) 35%)}
+.composer form{max-width:760px;margin:0 auto;display:flex;gap:8px;border:1px solid var(--line);border-radius:16px;background:var(--bg);padding:6px;box-shadow:0 4px 20px rgb(0 0 0/.08)}
+.composer input{flex:1;font:16px Inter,sans-serif;border:0;background:transparent;color:var(--ink);padding:0 10px;min-height:44px;outline:none}
+.composer button{min-height:44px;min-width:44px;padding:0 16px;border:0;border-radius:11px;background:var(--btn);color:var(--btnInk);font:500 15px Inter;cursor:pointer}
+.composer button:disabled{opacity:.4}
+.composer form:focus-within{border-color:var(--mut)}
+.note{max-width:760px;margin:8px auto 0;text-align:center;font-size:13px;color:var(--mut)}
+.cur::after{content:"▍";animation:b 1s steps(1) infinite;color:var(--mut)}
+@keyframes b{50%{opacity:0}}
+:focus-visible{outline:2px solid var(--ink);outline-offset:2px}
+.lede{font-size:13px;color:var(--mut);margin:0 0 10px}
+.sub{font:600 14px Inter,sans-serif;margin:18px 0 8px}
+.ags{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,300px),1fr));gap:10px}
+.ag{border:1px solid var(--line);border-radius:12px;padding:12px 14px;display:grid;gap:8px;align-content:start}
+.ag h5{margin:0;font:600 15px Inter,sans-serif;display:flex;justify-content:space-between;gap:8px}
+.ag h5 span{font-weight:500;color:var(--mut);font-size:13px;white-space:nowrap}
+.cz{display:flex;flex-wrap:wrap;gap:5px}.cz span{font-size:12px;background:var(--soft2);border-radius:6px;padding:1px 7px}
+.trait{display:grid;grid-template-columns:minmax(0,1fr) 90px;gap:8px;align-items:center;font-size:13px;color:var(--mut)}
+.trait .tr::after{display:none}.trait .tr i{left:0;background:var(--ink);opacity:.75}
+.exp{font-size:13px;color:var(--mut);margin:0}
+.dist{display:flex;height:14px;border-radius:7px;overflow:hidden;margin:4px 0 8px;gap:2px}
+.dist i{display:block;height:100%}
+.rows{display:grid;gap:8px}
+.rw{display:grid;grid-template-columns:minmax(0,1fr) auto;gap:4px 10px;padding:10px 12px;border:1px solid var(--line);border-radius:10px;align-items:center}
+.rw b{font-size:14px}.rw small{color:var(--mut);font-weight:400}.rw p{grid-column:1/-1;margin:0;font-size:14px}
+.sym{display:inline-block;width:9px;height:9px;margin-right:6px;vertical-align:-1px}
+@media(max-width:600px){.br{grid-template-columns:minmax(0,1fr) 3em}.br .tr{grid-column:1/-1;order:3}.fig{height:240px}}
+@media(prefers-reduced-motion:reduce){*{animation:none!important;transition:none!important}}
+</style>
+</head>
+<body>
+<header>
+  <div class="logo"><svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="11" fill="currentColor"/><circle cx="12" cy="12" r="6" fill="none" stroke="var(--bg)" stroke-width="2"/><circle cx="12" cy="12" r="2" fill="var(--bg)"/></svg>Impacto</div>
+  <span class="tag">Santiago · demo</span>
+</header>
+<section class="hero">
+  <h1>¿Qué pasa si…?</h1>
+  <p>Agentes sintéticos armados desde el Censo y ELSOC, ubicados en el territorio real, reaccionan a un proyecto concreto. Cada respuesta cita el dato y la norma de donde sale.</p>
+  <div class="chips" id="chips"></div>
+</section>
+<main id="chat" aria-live="polite"></main>
+<div class="composer">
+  <form id="f"><input id="in" autocomplete="off" placeholder="Pregunta qué pasa si…" aria-label="Pregunta"><button id="send" aria-label="Enviar">Simular</button></form>
+  <p class="note">Demo con modelo simulado: perfiles, reacciones y porcentajes son de ejemplo; el territorio y la norma con fuente son reales.</p>
+</div>
+<script>
+{
+const S={
+  dga:['DGA · zonas de prohibición','https://rest-sit.mop.gob.cl/arcgis/rest/services/DGA/Areas_de_Restriccion_y_Zonas_de_Prohibicion/MapServer/0'],
+  edu:['MINEDUC · matrícula 2026','https://geoportal.cl/geoserver/establecimientos_de_educacion_escolar_en_funcionamiento_con_matricula_2026/wfs'],
+  sal:['MINSAL/DEIS · establecimientos','https://datos.gob.cl/dataset/3bf4cf7c-f638-4735-9a01-f65faae4beca/resource/2c44d782-3365-44e3-aefb-2c8b8363a1bc/download/establecimientossaludvigentes.csv'],
+  gtfs:['DTPM · GTFS nov-2026','https://www.dtpm.cl/descargas/gtfs/GTFS_20261114_v2.zip'],
+  ide:['IDE Energía · subestaciones','https://ide-energia.minenergia.cl/server/rest/services/IDE_Energia/Visor_IDE_Energ%C3%ADa/MapServer/8'],
+  rca:['SMA · capa RCA','https://ideserver.sma.gob.cl/arcgis/rest/services/IDE/RCA/MapServer'],
+  san:['SMA · sancionatorios','https://ideserver.sma.gob.cl/arcgis/rest/services/IDE/Procedimientos_sancionatorios/MapServer/0'],
+  sea:['SEA · criterio data center, ene-2026','https://www.sea.gob.cl/sites/default/files/imce/archivos/2026/01/20/DT_Datacenter.pdf'],
+  ta:['2º Tribunal Ambiental · R-270-2020','https://tribunalambiental.cl/sentencia-r27-270-2020-cerrillos-data-center/'],
+  uch:['Radio UChile, mar-2026','https://radio.uchile.cl/2026/03/04/el-agua-que-usa-la-ia-es-chilena-vecinos-de-quilicura-alegan-falta-de-responsabilidad-de-data-centers/'],
+  emol:['Emol, nov-2026','https://www.emol.com/noticias/Economia/2026/11/21/1217716/data-center-en-chile-cifras.html'],
+  kwh:['indicadores.cl · BT1 nov-2026','https://indicadores.cl/precio-kwh/'],
+  al:['mapache.ai · alimentador Quilicura','https://mapache.ai/energia/alimentador/quilicura-enel'],
+  cne:['CNE · precios combustibles, nov-2026','https://www.cne.cl/wp-content/uploads/2026/11/precios_comb_liquidos_en_el_pais-2026-11-09.xlsx'],
+  bcn:['BCN · alza de combustibles 2026','https://www.bcn.cl/obtienearchivo?id=repositorio/10221/38232/1/BCN___Implicancias_regionales_del_alza_de_precios_combustibles.pdf'],
+  hac:['Hacienda · MEPCO','https://www.hacienda.cl/areas-de-trabajo/politicas-macroeconomicas/mepco']
+};
+const LA0=-33.3577,LO0=-70.69765,KX=92975,KY=110574;
+const P=(la,lo)=>[(lo-LO0)*KX,(LA0-la)*KY];
+const COL=[["Liceo Poeta Federico García Lorca",-33.37003,-70.69108,821],["Escuela Adventista Santiago Norte",-33.37134,-70.69078,539],["Escuela Básica 2442 Ernesto Yáñez",-33.36035,-70.67728,403],["Escuela Especial Celqui",-33.36708,-70.71495,110],["Colegio San Francisco Javier",-33.35033,-70.68344,1449],["Liceo Alcalde Jorge Indo",-33.36518,-70.70551,264],["Escuela Especial Camino a Belén 2",-33.35915,-70.68974,34],["Lincoln College Huechuraba",-33.35696,-70.67626,1636],["Escuela de Lenguaje Omilen Antu",-33.37139,-70.69128,30],["Grace College",-33.35428,-70.67752,784],["Saint Joseph School",-33.35254,-70.67854,683],["Nueva Alborada",-33.36839,-70.68813,223]];
+const SAL=[["COSAM Conchalí",-33.37,-70.68276],["CECOSF Los Libertadores",-33.36005,-70.68353],["SAPU Libertadores",-33.36,-70.6834],["CESFAM Juanita Aguirre",-33.37039,-70.68301],["Centro de Salud Mutual CChC",-33.36491,-70.70183],["CESFAM Dr. Víctor Castro",-33.35261,-70.67705]];
+const SUB=[["S/E Quilicura",-33.37087,-70.69888],["S/E Tap Off Libertadores",-33.35772,-70.69247]];
+const RCA=[[-33.3605,-70.7026],[-33.366,-70.6789],[-33.3531,-70.6855],[-33.3533,-70.679],[-33.3424,-70.706],[-33.371,-70.7088],[-33.3708,-70.6967],[-33.3457,-70.696],[-33.3452,-70.7099],[-33.3484,-70.7109],[-33.3438,-70.7033],[-33.3451,-70.6963],[-33.359,-70.7054],[-33.3478,-70.7108],[-33.3543,-70.6965],[-33.341,-70.7034],[-33.3486,-70.7083],[-33.344,-70.7017],[-33.3516,-70.7063],[-33.3452,-70.7023],[-33.3737,-70.6985],[-33.366,-70.7086],[-33.3727,-70.7051],[-33.3413,-70.6974]];
+const PAR=[[-33.367,-70.7142],[-33.3663,-70.7112],[-33.3658,-70.7065],[-33.3662,-70.7021],[-33.3702,-70.6988],[-33.3739,-70.6971],[-33.3745,-70.6953],[-33.3721,-70.6964],[-33.3658,-70.7078],[-33.3665,-70.7129],[-33.3671,-70.7056],[-33.3672,-70.7137],[-33.3687,-70.7138],[-33.3714,-70.708],[-33.3674,-70.6893],[-33.3692,-70.6887],[-33.3716,-70.6877],[-33.3657,-70.6906],[-33.3656,-70.6961],[-33.3703,-70.7073],[-33.3571,-70.717],[-33.3572,-70.7051],[-33.3653,-70.6927],[-33.357,-70.7183],[-33.3598,-70.6916],[-33.3655,-70.6898],[-33.3588,-70.703],[-33.3451,-70.7101],[-33.3482,-70.7088],[-33.3577,-70.7046],[-33.3562,-70.7042],[-33.3477,-70.7081],[-33.3448,-70.7095],[-33.3661,-70.6858],[-33.374,-70.6909],[-33.3741,-70.695],[-33.3702,-70.6972],[-33.3742,-70.6914],[-33.3664,-70.6904],[-33.3677,-70.6874],[-33.3685,-70.6846],[-33.3686,-70.682],[-33.3668,-70.6891],[-33.3639,-70.6889],[-33.3606,-70.69],[-33.3594,-70.6905],[-33.3577,-70.6911],[-33.3566,-70.6915],[-33.3533,-70.6922],[-33.3414,-70.6949],[-33.3409,-70.6948],[-33.3571,-70.6914],[-33.3631,-70.6892],[-33.3645,-70.6889],[-33.3694,-70.6866],[-33.3712,-70.6859],[-33.3665,-70.6898],[-33.3668,-70.6856],[-33.3664,-70.6966],[-33.3641,-70.7007],[-33.3622,-70.7016],[-33.3598,-70.6896],[-33.36,-70.687],[-33.3592,-70.6846],[-33.3594,-70.6825],[-33.3617,-70.6819],[-33.3638,-70.6779],[-33.3631,-70.6812],[-33.3621,-70.6816],[-33.3593,-70.6829],[-33.36,-70.6855],[-33.3698,-70.6914],[-33.3714,-70.6913],[-33.3739,-70.6912],[-33.3743,-70.6911],[-33.372,-70.6912],[-33.3666,-70.6915],[-33.3686,-70.6815],[-33.3683,-70.6841],[-33.3677,-70.6868],[-33.3479,-70.6944],[-33.3547,-70.6929],[-33.3626,-70.7023],[-33.3732,-70.6958],[-33.3544,-70.6805],[-33.3541,-70.6833],[-33.3539,-70.6835],[-33.3526,-70.6784],[-33.3527,-70.6777],[-33.3522,-70.6842],[-33.3547,-70.6779],[-33.358,-70.6765],[-33.3575,-70.6764],[-33.3597,-70.6815],[-33.3598,-70.6799],[-33.3687,-70.7107],[-33.3679,-70.706],[-33.3534,-70.6778],[-33.3684,-70.7103],[-33.369,-70.7134],[-33.3515,-70.7171],[-33.3525,-70.716],[-33.3538,-70.7149],[-33.3555,-70.7148],[-33.355,-70.7183],[-33.3551,-70.7188],[-33.3527,-70.7181],[-33.3641,-70.6814],[-33.3668,-70.681],[-33.3652,-70.7059]];
+const NPAR=147,NRCA=28,NSAN=10;
+const ARCH=[
+ {n:8,name:'Jefa de hogar que arrienda',c:['Mujer','35–44','Media completa','Servicios','Arrienda'],t:[.22,.58,.81],act:'Observación al SEIA',q:'Mis hijos van al colegio a pocas cuadras y el acuífero ya está en prohibición. Voy a presentar una observación.'},
+ {n:6,name:'Adulto mayor propietario',c:['Hombre','65+','Básica','Jubilado','Propietario'],t:[.41,.18,.92],act:'Se opone sin actuar',q:'Llevo cuarenta años aquí. No me gusta, pero no sé a quién reclamarle.'},
+ {n:7,name:'Joven en logística',c:['Hombre','18–29','Técnico superior','Bodegas y logística','Vive con sus padres'],t:[.2,.62,.44],act:'Condicional',q:'Si contratan gente de la comuna, bien. Si es solo cemento y generadores, no.'},
+ {n:6,name:'Migrante que arrienda',c:['Mujer','25–39','Media completa','Comercio','Arrienda'],t:[.38,.21,.35],act:'Indiferente',q:'Trabajo todo el día; me entero de estas cosas cuando ya están construidas.'},
+ {n:7,name:'Profesional en condominio',c:['Mujer','30–49','Universitaria','Oficina','Propietaria'],t:[.46,.49,.6],act:'Condicional',q:'Quiero ver el estudio de agua y una compensación concreta para el barrio.'},
+ {n:6,name:'Trabajador industrial',c:['Hombre','40–59','Media técnica','Industria','Propietario'],t:[.5,.3,.55],act:'Apoya',q:'Esto ya es zona industrial. Un data center ensucia menos que una fundición.'},
+ {n:4,name:'Dirigenta vecinal',c:['Mujer','50–64','Media completa','Dueña de casa','Propietaria'],t:[.15,.9,.95],act:'Organiza oposición',q:'Ya pasó en Cerrillos. Vamos a juntar firmas y pedir que entre al SEIA.'},
+ {n:4,name:'Estudiante universitario',c:['Hombre','18–24','Universitaria en curso','Estudia','Vive con su familia'],t:[.12,.72,.4],act:'Organiza oposición',q:'Hay que mostrar cuánta agua usan estos data centers; lo voy a mover en redes.'}];
+const ACT=[['Organiza oposición','#b4232a'],['Observación al SEIA','#e5484d'],['Se opone sin actuar','#f2999b'],['Condicional','#f5a524'],['Indiferente','#a1a1aa'],['Apoya','#30a46c']];
+const actCol=a=>ACT.find(x=>x[0]===a)[1];
+const AG=(()=>{let seed=5;const r=()=>(seed=seed*16807%2147483647)/2147483647;const out=[];ARCH.forEach((a,k)=>{for(let i=0;i<a.n;i++){const pt=PAR[(out.length*37+11)%PAR.length],[x,y]=P(pt[0],pt[1]);out.push({x:x+(r()-.5)*120,y:y+(r()-.5)*120,k})}});return out})();
+const near=(x,y,list)=>list.map(l=>{const [a,b]=P(l[1],l[2]);return [l[0],Math.hypot(a-x,b-y)]}).sort((u,v)=>u[1]-v[1])[0];
+const m0=v=>Math.round(v).toLocaleString('es-CL');
+const CASES={
+  dc:{
+    q:'¿Qué pasa si se amplía un data center en Quilicura?',chip:'Un data center en Quilicura',
+    intro:'Tomo el sitio del data center con RCA de 2016 en Quilicura, cruzo 2 km a la redonda con los datos de Supabase, genero 48 agentes sintéticos y simulo cómo reaccionan ante dos escenarios de norma.',
+    steps:[
+      {t:'cruzarTerritorio',in:{sitio:'RCA 2016 · Quilicura',radio_m:2000,tablas:['dga_acuiferos','mineduc_colegios','minsal_establecimientos','dtpm_paraderos','energia_subestaciones','seia_proyectos','sma_sancionatorios']},out:'geo'},
+      {t:'generarAgentes',in:{agentes:48,arquetipos:8,fuentes:['censo_personas_quilicura','elsoc_2016_2023'],estado:'valores de ejemplo'},out:'agents'},
+      {t:'simularReacciones',in:{modelo:'mock',escenario:'990 t de diésel'},out:'react'},
+      {t:'compararEscenarios',in:{a:'990 t',b:'1.000 t',norma:'RSEIA art. 3 ñ.3'},out:'scen'}],
+    actors:[
+      ['M','Municipalidad de Quilicura','Municipio',0,-.25,'Antes de otro proyecto pedimos un estudio de cuenca y beneficios concretos para la comuna.',['Patentes: suben','Conflicto: alto'],'uch'],
+      ['E','Empresa titular','Empresa',0,.78,'Con 990 t de diésel quedamos bajo el umbral del literal ñ.3 y no entramos al SEIA por almacenamiento.',['Plazo: −12 meses','Riesgo legal: medio'],'sea'],
+      ['D','Distribuidora','Distribuidora',0,.35,'La subestación más cercana, Tap Off Libertadores de 110 kV, está a 482 m; un cliente de este tamaño exige reforzar la red.',['Demanda: sube'],'ide'],
+      ['R','SEA','Regulador',0,0,'Un data center no tiene tipología propia: se evalúa por sus partes, y los generadores sobre 3 MW, caso a caso.',['Carga de evaluación: media'],'sea']],
+    outro:'Con 990 t, un tercio de los agentes (16 de 48) se moviliza: organiza oposición o presenta observaciones, y el motivo es el agua. El sitio está sobre el Acuífero Santiago Central, en zona de prohibición, el mismo acuífero por el que el tribunal anuló en parte la RCA de Cerrillos. Con 1.000 t el proyecto entra al SEIA y el conflicto previsto baja de 72% a 41%.'
+  },
+  diesel:{
+    q:'¿Qué pasa si sube $200 el litro de diésel?',chip:'+$200 al diésel',
+    intro:'Calculo el traspaso del alza al costo del transporte y simulo cómo reaccionan 5 actores en la Región Metropolitana.',
+    steps:[
+      {t:'calcularTraspaso',in:{alza:200,unidad:'CLP/L',region:'RM'},out:'chain'},
+      {t:'simularActores',in:{actores:5,perfiles:48,modelo:'mock'},out:'actors'}],
+    actors:[
+      ['T','Transportista de carga','Empresa',10,-.7,'El combustible es más de un cuarto de mi costo; con +$200 subo el flete o pierdo margen.',['Costo operativo: +3,5%'],'bcn'],
+      ['H','Hogar de Quilicura','Vecino',24,-.42,'El pasaje está congelado, pero la feria y los fletes no.',['Alimentos: suben (por estimar)','Transporte público: congelado'],'bcn'],
+      ['F','Feriante','Comercio',6,-.5,'Traigo la verdura en camión; el flete lo pago yo y no lo puedo subir todo.',['Margen: baja'],'bcn'],
+      ['O','Operador de buses','Transporte público',4,-.3,'Con la tarifa congelada, el mayor costo lo absorbe el subsidio.',['Subsidio: sube'],'bcn'],
+      ['H','Ministerio de Hacienda','Regulador',4,.1,'El MEPCO ajusta el impuesto específico para suavizar el alza semana a semana.',['Recaudación: ajuste variable'],'hac']],
+    outro:'Pierden quienes pagan el flete y no pueden traspasarlo: transportistas y feriantes. Los hogares quedan protegidos a medias por la tarifa congelada del transporte público. El efecto en alimentos aún no tiene una elasticidad publicada para Chile.'
+  },
+  edificio:{
+    q:'¿Qué pasa si construyo un edificio de 20 pisos en Ñuñoa?',chip:'Un edificio de 20 pisos en Ñuñoa',
+    intro:'Perfilo el entorno de la manzana y simulo 5 actores. Este caso todavía no tiene fuentes cargadas.',
+    steps:[
+      {t:'perfilarTerritorio',in:{comuna:'Ñuñoa',proyecto:'20 pisos'},out:'map',map:{rings:['50 m','150 m','300 m'],pin:'Edificio',se:false}},
+      {t:'simularActores',in:{actores:5,perfiles:48,modelo:'mock'},out:'actors'}],
+    actors:[
+      ['C','Casa colindante','Vecino',18,-.66,'Me quedo sin sol en la tarde y con más autos en el pasaje.',['Asoleamiento: baja','Plusvalía: sube'],null],
+      ['N','Nuevo residente','Vecino',16,.6,'Puedo vivir cerca del metro a un precio que en Providencia no encuentro.',['Acceso: sube'],null],
+      ['M','Municipalidad de Ñuñoa','Municipio',4,.2,'Más derechos y patentes, pero más presión sobre veredas y estacionamientos.',['Ingresos: suben'],null],
+      ['I','Inmobiliaria','Empresa',6,.82,'La altura que permite el plan regulador decide si el proyecto es viable.',['Margen: alto'],null],
+      ['D','Dirección de Obras','Regulador',4,0,'El permiso depende del Plan Regulador Comunal y de la OGUC.',['Plazo: 4–6 meses'],null]],
+    outro:'El edificio reparte ganancias hacia los nuevos residentes y la inmobiliaria y concentra las pérdidas en las casas colindantes. Los números de este caso son de ejemplo hasta cargar el plan regulador.'
+  }
+};
+const chat=document.getElementById('chat'),inp=document.getElementById('in'),send=document.getElementById('send'),chipsEl=document.getElementById('chips');
+const slow=!matchMedia('(prefers-reduced-motion: reduce)').matches;
+const wait=ms=>new Promise(r=>setTimeout(r,slow?ms:0));
+const esc=s=>String(s).replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
+const src=k=>k?`<a class="src" href="${S[k][1]}" target="_blank" rel="noopener">↗ ${S[k][0]}</a>`:'<span class="src none">Fuente por cargar</span>';
+const tone=v=>v<=-.2?['En contra','var(--neg)']:v>=.2?['A favor','var(--pos)']:['Neutral','var(--mid)'];
+const fmt=v=>(v>0?'+':'')+v.toFixed(2).replace('.',',');
+const observers=[];
+let busy=false;
+
+chipsEl.innerHTML=Object.entries(CASES).map(([k,c])=>`<button class="chip" data-k="${k}">${c.chip}</button>`).join('');
+
+function mapFig(m){
+  return `<div class="fig" data-map='${JSON.stringify(m)}'><svg role="img" aria-label="Esquema de la zona con ${m.pin.toLowerCase()} y perfiles simulados"></svg></div>
+  <div class="legend"><span><i style="background:var(--neg)"></i>Pierde</span><span><i style="background:var(--mid)"></i>Neutral</span><span><i style="background:var(--pos)"></i>Gana</span><span>Esquema, no a escala · 48 perfiles</span></div>`;
+}
+function mountMap(fig){
+  const m=JSON.parse(fig.dataset.map),s=fig.querySelector('svg');
+  const draw=()=>{
+    const W=s.clientWidth,H=s.clientHeight,cx=W*.55,cy=H*.52,R=Math.min(W*.42,H*.46);
+    let seed=11;const rnd=()=>(seed=seed*16807%2147483647)/2147483647;
+    let g='';
+    for(let x=cx%26;x<W;x+=26)g+=`<line x1="${x}" y1="0" x2="${x}" y2="${H}" class="st0"/>`;
+    for(let y=cy%26;y<H;y+=26)g+=`<line x1="0" y1="${y}" x2="${W}" y2="${y}" class="st0"/>`;
+    g+=`<path d="M${W*.16} 0 L${W*.28} ${H}" class="rt"/>`;
+    if(W>420)g+=`<text x="${W*.16+8}" y="18" class="lbl">${m.se?'Ruta 5 Norte':'Av. principal'}</text>`;
+    m.rings.forEach((l,i)=>{const r=R*(i+1)/3;g+=`<circle cx="${cx}" cy="${cy}" r="${r}" class="ring"/><text x="${cx+r*.71+4}" y="${cy-r*.71-4}" class="lbl">${l}</text>`});
+    for(let i=0;i<48;i++){const a=rnd()*6.283,d=Math.sqrt(rnd())*R*1.02,x=cx+Math.cos(a)*d,y=cy+Math.sin(a)*d;if(x<4||x>W-4||y<4||y>H-4)continue;const f=d/R,c=f<.42?'var(--neg)':f<.72?'var(--mid)':'var(--pos)';g+=`<circle cx="${x}" cy="${y}" r="4.5" fill="${c}" opacity=".9"/>`}
+    if(m.se)g+=`<g transform="translate(${cx-R*.78},${cy+R*.62})"><circle r="11" fill="var(--bg)" stroke="var(--ink)" stroke-width="1.5"/><path d="M1-6-4 1h4l-1 5 5-7H0z" fill="var(--ink)"/><text x="16" y="4" class="lblk">S/E Quilicura</text></g>`;
+    g+=`<rect x="${cx-11}" y="${cy-11}" width="22" height="22" rx="5" fill="var(--ink)"/><rect x="${cx-5}" y="${cy-5}" width="10" height="10" rx="2" fill="var(--bg)"/>`;
+    g+=`<text x="${cx}" y="${cy+30}" text-anchor="middle" class="lblk">${m.pin}</text>`;
+    s.innerHTML=g;
+  };
+  const ro=new ResizeObserver(draw);ro.observe(s);observers.push(ro);
+}
+function facts(key){
+  if(key==='dc')return `<div class="facts">
+    <div class="fact"><b>5 data centers</b><span>ya operan en Quilicura, 3 sobre 10 MW · ${src('emol')}</span></div>
+    <div class="fact"><b>50 L/s</b><span>derecho de agua de Google en la comuna · ${src('uch')}</span></div>
+    <div class="fact"><b>$237,6/kWh</b><span>tarifa BT1 de Enel con IVA · ${src('kwh')}</span></div></div>`;
+  return `<div class="facts"><div class="fact"><b>Sin fuentes</b><span>Falta cargar el Plan Regulador de Ñuñoa y la manzana real · ${src(null)}</span></div></div>`;
+}
+function actorsOut(c){
+  const bal=c.actors.map(a=>{const v=a[4],l=v<0?50+v*50:50,w=Math.abs(v)*50;return `<div class="br"><span>${a[1]}</span><div class="tr"><i style="left:${l}%;width:${w}%;background:${tone(v)[1]}"></i></div><em>${fmt(v)}</em></div>`}).join('');
+  const cards=c.actors.map(a=>{const [t,col]=tone(a[4]);return `<div class="actor"><div class="ah"><span class="av">${a[0]}</span><div><b>${a[1]}</b><small>${a[2]}${a[3]?` · ${a[3]} perfiles`:''}</small></div><span class="pill" style="color:${col};background:color-mix(in srgb,${col} 14%,transparent)">${t}</span></div><p class="q">“${a[5]}”</p><div class="imp">${a[6].map(x=>`<span>${x}</span>`).join('')}</div>${src(a[7])}</div>`}).join('');
+  return `<div class="bal">${bal}</div><div class="actors">${cards}</div>`;
+}
+function scenOut(){
+  const col=(h,tag,tc,rows)=>`<div class="sc"><h4>${h}<span class="pill" style="color:${tc};background:color-mix(in srgb,${tc} 14%,transparent)">${tag}</span></h4><dl>${rows.map(r=>`<div><dt>${r[0]}</dt><dd>${r[1]}</dd></div>`).join('')}</dl></div>`;
+  return `<div class="scen">
+    ${col('990 t de diésel','No entra al SEIA','var(--neg)',[['Ingreso por almacenamiento (ñ.3)','No: bajo el umbral de 1.000 t'],['Otras vías de ingreso','Generadores sobre 3 MW: caso a caso'],['Evaluación del agua','No se exige'],['Conflicto previsto','Alto · 72%']])}
+    ${col('1.000 t de diésel','Entra al SEIA','var(--pos)',[['Ingreso por almacenamiento (ñ.3)','Sí: desde 1.000 t'],['Otras vías de ingreso','No hace falta'],['Evaluación del agua','Dentro de la evaluación'],['Conflicto previsto','Medio · 41%']])}
+  </div>
+  <p style="margin:10px 0 0">${src('sea')}</p>
+  <div class="call"><b>Validación: Cerrillos</b>La RCA 127/2020 del data center de Google en Cerrillos fue anulada en parte en 2024: faltaban antecedentes sobre el Acuífero Santiago Central y el efecto del cambio climático. El sitio de Quilicura está sobre el mismo acuífero, hoy en zona de prohibición, y el modelo marca el conflicto en el mismo eje: el agua. ${src('ta')}</div>`;
+}
+function chainOut(){
+  return `<div class="chain">
+    <div class="lk"><span>Diésel RM</span><b>$1.558 → $1.758</b><span>+12,8% por litro · ${src('cne')}</span></div>
+    <div class="lk"><span>Costo operativo del transporte</span><b>+3,5%</b><span>el combustible pesa 27,27% · ${src('bcn')}</span></div>
+    <div class="lk"><span>MEPCO</span><b>Amortigua</b><span>ajuste semanal del impuesto · ${src('hac')}</span></div>
+    <div class="lk"><span>Alimentos</span><b>Por estimar</b><span>sin elasticidad publicada para Chile</span></div></div>`;
+}
+function geoFig(agents){
+  return `<div class="fig" style="height:340px" data-geo="${agents?1:0}"><svg role="img" aria-label="Mapa real a 2 km del sitio${agents?' con agentes sintéticos':''}"></svg></div>`;
+}
+function mountGeo(fig){
+  const s=fig.querySelector('svg'),withAg=fig.dataset.geo==='1';
+  const draw=()=>{
+    const W=s.clientWidth,H=s.clientHeight,cx=W/2,cy=H/2,k=(Math.min(W,H)/2-12)/2000,X=x=>cx+x*k,Y=y=>cy+y*k;
+    let g='';
+    [500,1000,2000].forEach(r=>{g+=`<circle cx="${cx}" cy="${cy}" r="${r*k}" class="ring"/><text x="${cx+r*k*.71+4}" y="${cy-r*k*.71-4}" class="lbl">${r<1000?r+' m':r/1000+' km'}</text>`});
+    PAR.forEach(p=>{const [x,y]=P(p[0],p[1]);g+=`<circle cx="${X(x)}" cy="${Y(y)}" r="1.8" fill="var(--mut)" opacity=".55"/>`});
+    RCA.forEach(p=>{const [x,y]=P(p[0],p[1]);g+=`<rect x="${X(x)-3}" y="${Y(y)-3}" width="6" height="6" transform="rotate(45 ${X(x)} ${Y(y)})" fill="none" stroke="var(--mut)"/>`});
+    if(withAg)AG.forEach(a=>{g+=`<circle cx="${X(a.x)}" cy="${Y(a.y)}" r="4.5" fill="${actCol(ARCH[a.k].act)}" stroke="var(--bg)" stroke-width="1"/>`});
+    COL.forEach(c=>{const [x,y]=P(c[1],c[2]);g+=`<rect x="${X(x)-4}" y="${Y(y)-4}" width="8" height="8" rx="1.5" fill="#3b82f6"${withAg?' opacity=".5"':''}/>`});
+    SAL.forEach(c=>{const [x,y]=P(c[1],c[2]);g+=`<path d="M${X(x)-4} ${Y(y)}h8M${X(x)} ${Y(y)-4}v8" stroke="#14b8a6" stroke-width="2.5"${withAg?' opacity=".5"':''}/>`});
+    SUB.forEach(c=>{const [x,y]=P(c[1],c[2]);g+=`<g transform="translate(${X(x)},${Y(y)})"><circle r="9" fill="var(--bg)" stroke="var(--ink)" stroke-width="1.5"/><path d="M1-5-3 1h3l-1 4 4-6H0z" fill="var(--ink)"/>${W>460?`<text x="13" y="4" class="lblk">${c[0]}</text>`:''}</g>`});
+    g+=`<rect x="${cx-10}" y="${cy-10}" width="20" height="20" rx="5" fill="var(--ink)"/><rect x="${cx-4}" y="${cy-4}" width="8" height="8" rx="2" fill="var(--bg)"/><text x="${cx}" y="${cy+26}" text-anchor="middle" class="lblk">Data center</text>`;
+    s.innerHTML=g;
+  };
+  const ro=new ResizeObserver(draw);ro.observe(s);observers.push(ro);
+}
+function geoOut(){
+  const dcol=COL.map(c=>{const [x,y]=P(c[1],c[2]);return Math.hypot(x,y)}),dsal=SAL.map(c=>{const [x,y]=P(c[1],c[2]);return Math.hypot(x,y)});
+  const mat=COL.reduce((t,c)=>t+c[3],0);
+  return geoFig(false)+`<div class="legend"><span><i class="sym" style="background:#3b82f6;border-radius:2px"></i>Colegio</span><span><i class="sym" style="background:#14b8a6"></i>Salud</span><span><i style="background:var(--mut)"></i>Paradero</span><span><i class="sym" style="border:1px solid var(--mut);transform:rotate(45deg)"></i>Proyecto con RCA</span><span>Posiciones reales · radio 2 km</span></div>
+  <div class="facts">
+    <div class="fact"><b>Zona de prohibición</b><span>Acuífero Santiago Central bajo el sitio · ${src('dga')}</span></div>
+    <div class="fact"><b>${COL.length} colegios</b><span>${m0(mat)} alumnos; el más cercano a ~${m0(Math.min(...dcol))} m · ${src('edu')}</span></div>
+    <div class="fact"><b>${SAL.length} centros de salud</b><span>el más cercano a ~${m0(Math.min(...dsal))} m · ${src('sal')}</span></div>
+    <div class="fact"><b>${NPAR} paraderos</b><span>de buses en el radio · ${src('gtfs')}</span></div>
+    <div class="fact"><b>482 m</b><span>a la S/E Tap Off Libertadores, 110 kV · ${src('ide')}</span></div>
+    <div class="fact"><b>${NRCA} RCA · ${NSAN} sanciones</b><span>proyectos aprobados y sancionatorios SMA en el radio · ${src('rca')}</span></div>
+  </div>`;
+}
+function agentsOut(){
+  const tl=['Confianza en instituciones','Disposición a participar','Apego al barrio'];
+  const cards=ARCH.map((a,k)=>{const ag=AG.find(x=>x.k===k),c=near(ag.x,ag.y,COL),d=Math.hypot(ag.x,ag.y);
+    return `<div class="ag"><h5>${a.name}<span>${a.n} agentes</span></h5><div class="cz">${a.c.map(x=>`<span>${x}</span>`).join('')}</div>
+    ${a.t.map((v,i)=>`<div class="trait"><span>${tl[i]}</span><div class="tr"><i style="width:${v*100}%"></i></div></div>`).join('')}
+    <p class="exp">Vive a ~${m0(d)} m del sitio · colegio más cercano: ${c[0]} (~${m0(c[1])} m)</p></div>`}).join('');
+  return `<p class="lede">Perfil con las variables del Censo 2024 (sexo, edad, educación, trabajo, vivienda) y rasgos estimados desde ELSOC. Los valores son de ejemplo hasta cargar el subset de Quilicura; la exposición se calcula con las posiciones reales de Supabase.</p><div class="ags">${cards}</div>`;
+}
+function reactOut(c){
+  const tot=ARCH.reduce((t,a)=>t+a.n,0),by=ACT.map(([n,col])=>[n,col,ARCH.filter(a=>a.act===n).reduce((t,a)=>t+a.n,0)]).filter(x=>x[2]);
+  const bar=`<div class="dist">${by.map(x=>`<i style="width:${x[2]/tot*100}%;background:${x[1]}" title="${x[0]}"></i>`).join('')}</div><div class="legend" style="margin:0 0 12px">${by.map(x=>`<span><i style="background:${x[1]}"></i>${x[0]} · ${Math.round(x[2]/tot*100)}%</span>`).join('')}</div>`;
+  const rows=ARCH.map(a=>{const col=actCol(a.act);return `<div class="rw"><b>${a.name} <small>· ${a.n} agentes</small></b><span class="pill" style="color:${col};background:color-mix(in srgb,${col} 14%,transparent)">${a.act}</span><p>“${a.q}”</p></div>`}).join('');
+  return `<p class="lede">Escenario: 990 t de diésel, sin ingreso al SEIA. Reacciones simuladas.</p>${bar}${geoFig(true)}<div class="legend"><span>Cada punto es un agente sintético, coloreado por su reacción · ubicación de ejemplo hasta cargar las manzanas del Censo</span></div><p class="sub">Qué dice cada arquetipo</p><div class="rows">${rows}</div><p class="sub">Actores institucionales</p>${actorsOut(c).replace(/<div class="bal">[\s\S]*?<\/div><div class="actors">/,'<div class="actors">')}`;
+}
+const OUT={geo:()=>geoOut(),agents:()=>agentsOut(),react:c=>reactOut(c),map:(c,st)=>mapFig(st.map)+facts(c.key),actors:c=>actorsOut(c),scen:()=>scenOut(),chain:()=>chainOut()};
+
+const down=()=>window.scrollTo({top:document.body.scrollHeight,behavior:slow?'smooth':'auto'});
+async function stream(el,text){el.classList.add('cur');let o='';for(const w of text.split(' ')){o+=(o?' ':'')+w;el.textContent=o;await wait(22)}el.classList.remove('cur')}
+function setBusy(b){busy=b;send.disabled=b;chipsEl.querySelectorAll('button').forEach(x=>x.disabled=b)}
+function pick(t){t=t.toLowerCase();if(/di[eé]sel|bencina|combustible|petr[oó]leo/.test(t))return'diesel';if(/edificio|torre|piso|constru|depa/.test(t))return'edificio';if(/data ?center|centro de datos|servidor|quilicura/.test(t))return'dc';return null}
+
+async function run(text){
+  if(busy||!text.trim())return;setBusy(true);
+  const u=document.createElement('div');u.className='msg user';u.innerHTML=`<div>${esc(text)}</div>`;chat.append(u);
+  const ai=document.createElement('div');ai.className='msg ai';chat.append(ai);down();
+  const key=pick(text),c=key&&{...CASES[key],key};
+  const p=document.createElement('p');ai.append(p);
+  if(!c){await stream(p,'Por ahora la demo tiene tres casos cargados: un data center en Quilicura, un alza de $200 al diésel y un edificio de 20 pisos en Ñuñoa. Elige uno arriba o pregunta por ellos.');setBusy(false);return}
+  await wait(350);await stream(p,c.intro);
+  for(const st of c.steps){
+    const t=document.createElement('div');t.className='tool';
+    t.innerHTML=`<div class="th"><code>${st.t}</code><span class="st"><span class="spin"></span>Simulando…</span></div><div class="tb"><pre class="args">${esc(JSON.stringify(st.in,null,2))}</pre></div>`;
+    ai.append(t);down();await wait(1100);
+    t.querySelector('.st').innerHTML='<span class="dot"></span>Listo';
+    t.querySelector('.tb').innerHTML=OUT[st.out](c,st);
+    t.querySelectorAll('.fig[data-map]').forEach(mountMap);t.querySelectorAll('.fig[data-geo]').forEach(mountGeo);down();await wait(450);
+  }
+  const r=document.createElement('p');ai.append(r);await stream(r,c.outro);down();setBusy(false);
+}
+chipsEl.addEventListener('click',e=>{const b=e.target.closest('button');if(b)run(CASES[b.dataset.k].q)});
+document.getElementById('f').addEventListener('submit',e=>{e.preventDefault();const v=inp.value;inp.value='';run(v)});
+}
+</script>
+</body>
+</html>
